@@ -4,6 +4,7 @@ import { CreateRoomDto } from './dto/create-room.dto';
 import { AddMemberDto } from './dto/add-member.dto';
 import { JwtAuthGuard } from './guards/jwt.guard';
 import { CurrentUser } from './decorators/current-user.decorator';
+import type { AuthUser } from './types/auth-user';
 
 @Controller('rooms')
 export class RoomController {
@@ -12,21 +13,21 @@ export class RoomController {
   // POST /rooms — créer une room privée ou un groupe
   @Post()
   @UseGuards(JwtAuthGuard)
-  async createRoom(@CurrentUser() user: any, @Body() dto: CreateRoomDto) {
+  async createRoom(@CurrentUser() user: AuthUser, @Body() dto: CreateRoomDto) {
     return this.roomService.createRoom(user.id, dto);
   }
 
   // GET /rooms — récupérer toutes les rooms du user connecté
   @Get()
   @UseGuards(JwtAuthGuard)
-  async getUserRooms(@CurrentUser() user: any) {
+  async getUserRooms(@CurrentUser() user: AuthUser) {
     return this.roomService.getUserRooms(user.id);
   }
 
   // GET /rooms/:id — récupérer une room par son ID
   @Get(':id')
   @UseGuards(JwtAuthGuard)
-  async getRoomById(@CurrentUser() user: any, @Param('id') roomId: string) {
+  async getRoomById(@CurrentUser() user: AuthUser, @Param('id') roomId: string) {
     return this.roomService.getRoomById(roomId, user.id);
   }
 
@@ -34,7 +35,7 @@ export class RoomController {
   @Post(':id/members')
   @UseGuards(JwtAuthGuard)
   async addMember(
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthUser,
     @Param('id') roomId: string,
     @Body() dto: AddMemberDto,
   ) {

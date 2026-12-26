@@ -3,6 +3,7 @@ import { JwtAuthGuard } from './guards/jwt.guard';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import type { AuthUser } from './types/auth-user';
 
 @Controller('auth') // Toutes les routes commencent par /auth
 export class AuthController {
@@ -39,7 +40,7 @@ export class AuthController {
   // GET /auth/me — route protégée, nécessite un token valide
 @Get('me')
 @UseGuards(JwtAuthGuard)
-async me(@Request() req) {
+async me(@Request() req: { user: AuthUser }) {
   // req.user est injecté automatiquement par JwtStrategy.validate()
   return req.user;
 }

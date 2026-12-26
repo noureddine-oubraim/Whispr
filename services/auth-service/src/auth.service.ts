@@ -9,6 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { User } from './entities/user.entity';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import type { JwtPayload } from './types/auth-user';
 
 @Injectable()
 export class AuthService {
@@ -100,7 +101,7 @@ export class AuthService {
   // ─── GENERATE TOKENS (méthode privée) ───────────────────────
   private async generateTokens(user: User) {
     // Payload = données encodées dans le JWT (visibles si décodé, donc pas de mot de passe)
-    const payload = { sub: user.id, email: user.email, username: user.username };
+    const payload: JwtPayload = { sub: user.id, email: user.email, username: user.username };
 
     // Access token → expire dans 15 minutes (court pour la sécurité)
     const accessToken = this.jwtService.sign(payload, { expiresIn: '15m' });

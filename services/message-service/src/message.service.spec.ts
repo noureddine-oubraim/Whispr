@@ -11,8 +11,8 @@ import { RoomClient } from './room.client';
 // 📘 Pattern — AAA : Arrange (préparer), Act (exécuter), Assert (vérifier).
 describe('MessageService', () => {
   let service: MessageService;
-  const messages = { findOne: jest.fn(), find: jest.fn(), create: jest.fn((data) => data), save: jest.fn() };
-  const statuses = { findOne: jest.fn(), find: jest.fn(), create: jest.fn((data) => data), save: jest.fn() };
+  const messages = { findOne: jest.fn(), find: jest.fn(), create: jest.fn((data: unknown) => data), save: jest.fn() };
+  const statuses = { findOne: jest.fn(), find: jest.fn(), create: jest.fn((data: unknown) => data), save: jest.fn() };
   const roomClient = { assertMember: jest.fn() };
 
   beforeEach(async () => {

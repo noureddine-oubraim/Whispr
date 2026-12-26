@@ -4,6 +4,7 @@ import { SendMessageDto } from './dto/send-message.dto';
 import { MarkReadDto } from './dto/mark-read.dto';
 import { JwtAuthGuard } from './guards/jwt.guard';
 import { CurrentUser } from './decorators/current-user.decorator';
+import type { AuthUser } from './types/auth-user';
 
 // Controller : reçoit la requête HTTP et délègue le travail au service
 //
@@ -25,7 +26,7 @@ export class MessageController {
   @Post()
   @UseGuards(JwtAuthGuard)
   async sendMessage(
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthUser,
     @Body() dto: SendMessageDto,
     @Headers('authorization') authorization: string,
   ) {
@@ -49,7 +50,7 @@ export class MessageController {
   @Post(':id/read')
   @UseGuards(JwtAuthGuard)
   async markAsRead(
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) messageId: string,
     @Headers('authorization') authorization: string,
   ) {

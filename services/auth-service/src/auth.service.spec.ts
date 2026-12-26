@@ -16,7 +16,7 @@ jest.mock('@nestjs-modules/ioredis', () => ({
 // 📘 Notion — Mock : faux objet qui remplace une dépendance (possible grâce à l'injection).
 describe('AuthService', () => {
   let service: AuthService;
-  const users = { findOne: jest.fn(), create: jest.fn((data) => data), save: jest.fn() };
+  const users = { findOne: jest.fn(), create: jest.fn((data: unknown) => data), save: jest.fn() };
   const redis = { setex: jest.fn(), getdel: jest.fn(), del: jest.fn() };
 
   // Avant chaque test : compteurs remis à zéro et service neuf
@@ -38,7 +38,8 @@ describe('AuthService', () => {
   it('hash le mot de passe et ignore un id imposé par le client', async () => {
     users.findOne.mockResolvedValue(null); // Aucun compte existant
 
-    await service.register({ ...account, id: 'id-de-bob' } as any);
+    const input = { ...account, id: 'id-de-bob' }; // Champ en trop, comme un attaquant
+    await service.register(input);
 
     const saved = users.save.mock.calls[0][0]; // Ce qui a été envoyé à la base
     expect(saved.id).toBeUndefined();

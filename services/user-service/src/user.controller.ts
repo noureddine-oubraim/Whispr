@@ -3,6 +3,7 @@ import { UserService } from './user.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { JwtAuthGuard } from './guards/jwt.guard';
 import { CurrentUser } from './decorators/current-user.decorator';
+import type { AuthUser } from './types/auth-user';
 
 @Controller('users') // Toutes les routes commencent par /users
 export class UserController {
@@ -13,14 +14,14 @@ export class UserController {
   // @CurrentUser() → extrait automatiquement le user du token (grâce au décorateur qu'on a créé)
   @Get('me')
   @UseGuards(JwtAuthGuard)
-  async getMe(@CurrentUser() user: any) {
+  async getMe(@CurrentUser() user: AuthUser) {
     return this.userService.getMe(user.id);
   }
 
   // PUT /users/me — modifier son propre profil
   @Put('me')
   @UseGuards(JwtAuthGuard)
-  async updateMe(@CurrentUser() user: any, @Body() dto: UpdateProfileDto) {
+  async updateMe(@CurrentUser() user: AuthUser, @Body() dto: UpdateProfileDto) {
     return this.userService.updateMe(user.id, dto);
   }
 
