@@ -41,6 +41,7 @@ export class UserService {
 
     // Object.assign → copie les champs du DTO dans l'objet user
     // Seulement les champs envoyés sont modifiés, les autres restent intacts
+    // 🔒 Sans danger car ValidationPipe (main.ts) refuse tout champ absent du DTO (id, password_hash...)
     Object.assign(user, dto);
     await this.userRepository.save(user);
 

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { JwtModule } from '@nestjs/jwt';
 import { RedisModule } from '@nestjs-modules/ioredis';
@@ -9,31 +10,44 @@ import { JwtStrategy } from './strategies/jwt.strategy';
 
 @Module({
   imports: [
+    // 🔒 Lit les secrets dans Whispr/.env (jamais envoyé sur GitHub)
+    ConfigModule.forRoot({ isGlobal: true, envFilePath: '../../.env' }),
+
     // Connexion à PostgreSQL
-    TypeOrmModule.forRoot({
-      type: 'postgres',
-      host: 'localhost',
-      port: 5432,
-      username: 'root',
-      password: 'root',
-      database: 'whispr_db',
-      entities: [User],
-      synchronize: true, // Crée/met à jour les tables automatiquement (dev uniquement)
+    // getOrThrow → si la variable manque, le service refuse de démarrer
+    TypeOrmModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        type: 'postgres' as const,
+        host: config.getOrThrow<string>('POSTGRES_HOST'),
+        port: Number(config.getOrThrow<string>('POSTGRES_PORT')),
+        username: config.getOrThrow<string>('POSTGRES_USER'),
+        password: config.getOrThrow<string>('POSTGRES_PASSWORD'),
+        database: config.getOrThrow<string>('POSTGRES_DB'),
+        entities: [User],
+        synchronize: true, // Crée/met à jour les tables automatiquement (dev uniquement)
+      }),
     }),
 
     // Enregistre l'entité User pour pouvoir l'utiliser dans AuthService
     TypeOrmModule.forFeature([User]),
 
-    // Configuration JWT
-    JwtModule.register({
-      secret: 'whispr_secret_key', // À mettre dans .env plus tard
-      signOptions: { expiresIn: '15m' },
+    // Configuration JWT : auth-service est le seul à SIGNER des tokens
+    JwtModule.registerAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        secret: config.getOrThrow<string>('JWT_SECRET'),
+        signOptions: { expiresIn: '15m' },
+      }),
     }),
 
     // Connexion à Redis
-    RedisModule.forRoot({
-      type: 'single',
-      url: 'redis://localhost:6379',
+    RedisModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        type: 'single',
+        url: config.getOrThrow<string>('REDIS_URL'),
+      }),
     }),
   ],
   controllers: [AuthController],

@@ -1,5 +1,9 @@
 import { IsString, IsEnum, IsOptional, IsUUID } from 'class-validator';
 
+// 📘 Pattern — DTO (Data Transfer Object) : décrit la forme des données attendues du client.
+//    Règle d'or : ne jamais faire confiance à ce qui vient de l'extérieur.
+//    sender_id n'est pas ici exprès : il vient du token, sinon on pourrait se faire passer
+//    pour quelqu'un d'autre.
 export class SendMessageDto {
   // ID de la room où envoyer le message
   @IsUUID('4')

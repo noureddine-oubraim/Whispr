@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { JwtModule } from '@nestjs/jwt';
 import { UserController } from './user.controller';
 import { UserService } from './user.service';
 import { User } from './entities/user.entity';
@@ -8,27 +8,28 @@ import { JwtStrategy } from './strategies/jwt.strategy';
 
 @Module({
   imports: [
+    // 🔒 Lit les secrets dans Whispr/.env (jamais envoyé sur GitHub)
+    ConfigModule.forRoot({ isGlobal: true, envFilePath: '../../.env' }),
+
     // Connexion à PostgreSQL — même base que auth-service
-    TypeOrmModule.forRoot({
-      type: 'postgres',
-      host: 'localhost',
-      port: 5432,
-      username: 'root',
-      password: 'root',
-      database: 'whispr_db',
-      entities: [User],
-      synchronize: true,
+    TypeOrmModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        type: 'postgres' as const,
+        host: config.getOrThrow<string>('POSTGRES_HOST'),
+        port: Number(config.getOrThrow<string>('POSTGRES_PORT')),
+        username: config.getOrThrow<string>('POSTGRES_USER'),
+        password: config.getOrThrow<string>('POSTGRES_PASSWORD'),
+        database: config.getOrThrow<string>('POSTGRES_DB'),
+        entities: [User],
+        synchronize: true,
+      }),
     }),
 
     // Enregistre l'entité User pour ce module
     TypeOrmModule.forFeature([User]),
-
-    // JWT — même clé secrète que auth-service pour valider les tokens
-    JwtModule.register({
-      secret: 'whispr_secret_key',
-    }),
   ],
   controllers: [UserController],
-  providers: [UserService, JwtStrategy],
+  providers: [UserService, JwtStrategy], // JwtStrategy suffit pour VÉRIFIER les tokens
 })
 export class AppModule {}

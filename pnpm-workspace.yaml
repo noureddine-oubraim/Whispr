@@ -1,0 +1,8 @@
+# Projets gérés ensemble : un seul "pnpm install" à la racine les installe tous
+packages:
+  - "frontend"
+  - "services/*"
+
+# Script d'installation non nécessaire ici (évite un avertissement)
+ignoredBuiltDependencies:
+  - "@parcel/watcher"

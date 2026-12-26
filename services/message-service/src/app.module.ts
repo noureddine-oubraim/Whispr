@@ -1,32 +1,47 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { JwtModule } from '@nestjs/jwt';
 import { MessageController } from './message.controller';
 import { MessageService } from './message.service';
+import { RoomClient } from './room.client';
 import { Message } from './entities/message.entity';
 import { MessageStatus } from './entities/message-status.entity';
 import { JwtStrategy } from './strategies/jwt.strategy';
 
+// Module racine : assemble toutes les pièces du service
+//
+// 📘 Notion — Microservice : petite application indépendante avec UNE responsabilité
+//    (ici les messages). Idéalement chaque service a sa propre base ; ici elle est partagée.
+// 📘 Pattern — Singleton : par défaut, NestJS crée UNE seule instance de chaque provider
+//    et la partage partout.
 @Module({
   imports: [
-    TypeOrmModule.forRoot({
-      type: 'postgres',
-      host: 'localhost',
-      port: 5432,
-      username: 'root',
-      password: 'root',
-      database: 'whispr_db',
-      entities: [Message, MessageStatus],
-      synchronize: true,
+    // 🔒 Lit les secrets dans Whispr/.env (jamais envoyé sur GitHub)
+    ConfigModule.forRoot({ isGlobal: true, envFilePath: '../../.env' }),
+
+    // 📘 Notion — ORM : traduit classe ↔ table et objet ↔ ligne
+    // Connexion à PostgreSQL (TypeORM = parler à la base avec des classes, sans écrire de SQL)
+    // 📘 Pattern — Factory : "useFactory" est une fonction qui fabrique la configuration,
+    //    une fois le .env lu
+    TypeOrmModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        type: 'postgres' as const,
+        // getOrThrow → si la variable manque, le service refuse de démarrer
+        host: config.getOrThrow<string>('POSTGRES_HOST'),
+        port: Number(config.getOrThrow<string>('POSTGRES_PORT')),
+        username: config.getOrThrow<string>('POSTGRES_USER'),
+        password: config.getOrThrow<string>('POSTGRES_PASSWORD'),
+        database: config.getOrThrow<string>('POSTGRES_DB'),
+        entities: [Message, MessageStatus], // 1 entité = 1 table
+        synchronize: true, // Adapte les tables aux entités au démarrage (dev uniquement)
+      }),
     }),
 
+    // Rend les repositories Message et MessageStatus injectables dans MessageService
     TypeOrmModule.forFeature([Message, MessageStatus]),
-
-    JwtModule.register({
-      secret: 'whispr_secret_key',
-    }),
   ],
-  controllers: [MessageController],
-  providers: [MessageService, JwtStrategy],
+  controllers: [MessageController], // Reçoivent les requêtes HTTP
+  providers: [MessageService, RoomClient, JwtStrategy], // Classes que NestJS crée et injecte
 })
 export class AppModule {}

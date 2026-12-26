@@ -7,7 +7,8 @@ async function bootstrap() {
 
   // Active la validation globale des DTOs (class-validator)
   // Sans ça, les @IsEmail(), @IsString() etc. ne fonctionnent pas
-  app.useGlobalPipes(new ValidationPipe());
+  // 🔒 whitelist + forbidNonWhitelisted → erreur 400 si le client envoie un champ absent du DTO
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }));
 
   // L'auth-service tourne sur le port 3001
   // (3000 sera réservé pour un API Gateway plus tard)

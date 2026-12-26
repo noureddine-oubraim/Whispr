@@ -5,6 +5,7 @@ import { JwtService } from '@nestjs/jwt';
 import { InjectRedis } from '@nestjs-modules/ioredis';
 import Redis from 'ioredis';
 import * as bcrypt from 'bcryptjs';
+import { randomBytes } from 'node:crypto';
 import { User } from './entities/user.entity';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -38,7 +39,12 @@ export class AuthService {
     const password_hash = await bcrypt.hash(dto.password, 10);
 
     // Crée l'objet user en mémoire (pas encore en base)
-    const user = this.userRepository.create({ ...dto, password_hash });
+    // 🔒 Champs listés un par un : impossible d'imposer un "id" pour écraser un autre compte
+    const user = this.userRepository.create({
+      username: dto.username,
+      email: dto.email,
+      password_hash,
+    });
 
     // Sauvegarde en base PostgreSQL
     await this.userRepository.save(user);
@@ -67,11 +73,11 @@ export class AuthService {
 
   // ─── REFRESH ────────────────────────────────────────────────
   async refresh(refreshToken: string) {
-    // Vérifie que le refresh token existe dans Redis
     // Redis stocke: clé = "refresh:{token}" → valeur = userId
-    const stored = await this.redis.get(`refresh:${refreshToken}`);
+    // 🔒 getdel = lire ET supprimer en une seule opération : un refresh token sert UNE seule fois
+    const stored = await this.redis.getdel(`refresh:${refreshToken}`);
 
-    // Si pas trouvé (expiré ou logout) → erreur 401
+    // Si pas trouvé (expiré, déjà utilisé ou logout) → erreur 401
     if (!stored) throw new UnauthorizedException('Refresh token invalide');
 
     // Récupère le user correspondant depuis PostgreSQL
@@ -100,7 +106,8 @@ export class AuthService {
     const accessToken = this.jwtService.sign(payload, { expiresIn: '15m' });
 
     // Refresh token → expire dans 7 jours (long pour le confort)
-    const refreshToken = this.jwtService.sign(payload, { expiresIn: '7d' });
+    // 🔒 Simple chaîne aléatoire, PAS un JWT : sinon il serait accepté comme access token pendant 7 jours
+    const refreshToken = randomBytes(32).toString('hex');
 
     // Stocke le refresh token dans Redis avec expiration automatique de 7 jours
     // setex(clé, durée_en_secondes, valeur)
