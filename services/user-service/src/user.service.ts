@@ -59,6 +59,8 @@ export class UserService {
     return {
       id: user.id,
       username: user.username,
+      display_name: user.display_name,
+      bio: user.bio,
       avatar_url: user.avatar_url,
       created_at: user.created_at,
     };
