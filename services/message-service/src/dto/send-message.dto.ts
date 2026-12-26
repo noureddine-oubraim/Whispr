@@ -22,6 +22,7 @@ export class SendMessageDto {
   type?: 'text' | 'image' | 'file' | 'audio';
 
   // URL du média si type != text
+  // MessageService vérifie qu'elle pointe vers notre stockage
   @IsOptional()
   @IsString()
   @MaxLength(2048)

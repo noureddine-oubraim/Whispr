@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Message } from './entities/message.entity';
@@ -24,6 +25,7 @@ describe('MessageService', () => {
         { provide: getRepositoryToken(Message), useValue: messages },
         { provide: getRepositoryToken(MessageStatus), useValue: statuses },
         { provide: RoomClient, useValue: roomClient },
+        { provide: ConfigService, useValue: { getOrThrow: () => 'http://localhost:9000/whispr-media/' } },
       ],
     }).compile();
     service = module.get(MessageService);
@@ -49,6 +51,29 @@ describe('MessageService', () => {
 
     await expect(service.sendMessage('alice', dto, 'Bearer x')).rejects.toThrow(BadRequestException);
     expect(messages.findOne).toHaveBeenCalledWith({ where: { id: 'm9', room_id: 'r1' } });
+  });
+
+  it('accepte une image de notre stockage', async () => {
+    const dto = { room_id: 'r1', type: 'image' as const, media_url: 'http://localhost:9000/whispr-media/a.png' };
+    await expect(service.sendMessage('alice', dto, 'Bearer x')).resolves.toMatchObject(dto);
+  });
+
+  it.each(['image', 'text'] as const)('refuse un media_url externe (type %s)', async (type) => {
+    const dto = { room_id: 'r1', type, content: 'x', media_url: 'https://pirate.com/a.png' };
+    await expect(service.sendMessage('alice', dto, 'Bearer x')).rejects.toThrow(BadRequestException);
+    expect(messages.save).not.toHaveBeenCalled();
+  });
+
+  it('l’expéditeur ne peut pas marquer son propre message comme lu', async () => {
+    messages.findOne.mockResolvedValue({ id: 'm1', room_id: 'r1', sender_id: 'alice' });
+    await expect(service.markAsRead('alice', 'm1', 'Bearer x')).rejects.toThrow(BadRequestException);
+    expect(statuses.upsert).not.toHaveBeenCalled();
+  });
+
+  it('un autre membre peut marquer le message comme lu', async () => {
+    messages.findOne.mockResolvedValue({ id: 'm1', room_id: 'r1', sender_id: 'alice' });
+    await service.markAsRead('bob', 'm1', 'Bearer x');
+    expect(statuses.upsert).toHaveBeenCalledWith({ message_id: 'm1', user_id: 'bob', status: 'read' }, ['message_id', 'user_id']);
   });
 
   // 🔒 Ces tests empêchent la faille de revenir si quelqu'un modifie le code plus tard

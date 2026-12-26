@@ -1,14 +1,19 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Message } from './entities/message.entity';
 import { MessageStatus } from './entities/message-status.entity';
 import { SendMessageDto } from './dto/send-message.dto';
 import { RoomClient } from './room.client';
+import { isOwnMediaUrl } from './utils/media-url';
 
 // Service : contient la logique métier et parle à la base de données
 @Injectable()
 export class MessageService {
+  // Début obligatoire de toute adresse de média (notre stockage)
+  private readonly mediaBaseUrl: string;
+
   constructor(
     // 📘 Pattern — Repository : objet qui cache le SQL derrière des méthodes simples
     //    (find, save...). Un repository par table, ici "messages".
@@ -21,7 +26,11 @@ export class MessageService {
 
     // Demande à room-service si l'utilisateur est membre de la room
     private roomClient: RoomClient,
-  ) {}
+
+    config: ConfigService,
+  ) {
+    this.mediaBaseUrl = config.getOrThrow<string>('MEDIA_PUBLIC_URL');
+  }
 
   // ─── ENVOYER UN MESSAGE ──────────────────────────────────────
   // senderId vient du token (fiable), dto vient du body (à ne jamais croire sur parole)
@@ -31,6 +40,12 @@ export class MessageService {
     // Un message doit contenir quelque chose (trim → "   " compte comme vide)
     if (type === 'text' && !dto.content?.trim()) throw new BadRequestException('Le message est vide');
     if (type !== 'text' && !dto.media_url) throw new BadRequestException('media_url est obligatoire');
+
+    // 🔒 Vérifié même pour un message texte : sinon il suffirait de changer le type pour contourner
+    // ⚠️ On ne vérifie pas encore que le fichier existe ni à qui il est : à faire avec media-service
+    if (dto.media_url && !isOwnMediaUrl(dto.media_url, this.mediaBaseUrl)) {
+      throw new BadRequestException('media_url doit venir du stockage de Whispr');
+    }
 
     // 🔒 Autorisation : erreur 403 si l'utilisateur n'est pas membre, et la suite ne s'exécute pas
     await this.roomClient.assertMember(dto.room_id, authorization);
@@ -82,7 +97,12 @@ export class MessageService {
 
   // ─── MARQUER UN MESSAGE COMME LU ────────────────────────────
   async markAsRead(userId: string, messageId: string, authorization: string) {
-    await this.checkMessageAccess(messageId, authorization);
+    const message = await this.checkMessageAccess(messageId, authorization);
+
+    // "Lu" veut dire "lu par quelqu'un d'AUTRE" : sinon l'expéditeur aurait ses ✅✅ tout seul
+    if (message.sender_id === userId) {
+      throw new BadRequestException('Impossible de marquer son propre message comme lu');
+    }
 
     // 📘 Notion — Race condition : si on cherche PUIS on crée, 2 requêtes simultanées peuvent
     //    toutes deux ne rien trouver et créer un doublon.
@@ -105,7 +125,8 @@ export class MessageService {
   }
 
   // ─── VÉRIFIER L'ACCÈS À UN MESSAGE (méthode privée) ─────────
-  // 🔒 On retrouve la room du message, puis on vérifie que l'utilisateur en est membre
+  // 🔒 On retrouve la room du message, puis on vérifie que l'utilisateur en est membre.
+  //    Retourne le message pour éviter de le relire en base ensuite
   private async checkMessageAccess(messageId: string, authorization: string) {
     const message = await this.messageRepository.findOne({
       where: { id: messageId },
@@ -113,5 +134,6 @@ export class MessageService {
     if (!message) throw new NotFoundException('Message introuvable');
 
     await this.roomClient.assertMember(message.room_id, authorization);
+    return message;
   }
 }
