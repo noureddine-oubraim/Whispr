@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "pnpm --parallel --filter auth-service --filter user-service --filter room-service --filter message-service dev",
     "build": "pnpm -r build",
-    "test": "pnpm -r test"
+    "test": "pnpm -r test",
+    "db:migrate": "node scripts/db-migrate.mjs"
   }
 }

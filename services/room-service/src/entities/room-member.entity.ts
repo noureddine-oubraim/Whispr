@@ -16,7 +16,7 @@ export class RoomMember {
   room_id: string;
 
   // ID du user membre (vient de la table users)
-  @Column()
+  @Column('uuid')
   user_id: string;
 
   // Rôle dans le groupe: admin ou membre simple

@@ -9,11 +9,11 @@ export class MessageStatus {
   id: string;
 
   // ID du message concerné
-  @Column()
+  @Column('uuid')
   message_id: string;
 
   // ID du user qui a reçu/lu le message
-  @Column()
+  @Column('uuid')
   user_id: string;
 
   // Status: delivered (✅) ou read (✅✅)
