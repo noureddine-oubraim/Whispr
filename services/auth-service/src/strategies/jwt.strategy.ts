@@ -16,7 +16,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   // Appelé automatiquement après validation du token
   // Le payload = données décodées du JWT
-  async validate(payload: JwtPayload): Promise<AuthUser> {
+  validate(payload: JwtPayload): AuthUser {
     if (!payload) throw new UnauthorizedException();
     return { id: payload.sub, email: payload.email, username: payload.username };
   }

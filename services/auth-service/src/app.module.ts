@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { JwtModule } from '@nestjs/jwt';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { RedisModule } from '@nestjs-modules/ioredis';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
@@ -40,6 +41,10 @@ import { JwtStrategy } from './strategies/jwt.strategy';
         signOptions: { expiresIn: '15m' },
       }),
     }),
+
+    // 📘 Notion — Rate limiting : limite le nombre de requêtes par adresse IP.
+    //    Par défaut 60 par minute ; login et register sont plus stricts (voir AuthController)
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }]),
 
     // Connexion à Redis
     RedisModule.forRootAsync({

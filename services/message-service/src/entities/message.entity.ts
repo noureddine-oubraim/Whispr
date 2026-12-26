@@ -1,4 +1,4 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from 'typeorm';
 
 // 📘 Notion — Entity : classe qui représente une table (1 propriété = 1 colonne).
 //    À ne pas confondre avec le DTO : Entity = ce qu'on STOCKE, DTO = ce qu'on REÇOIT.
@@ -38,7 +38,7 @@ export class Message {
   @CreateDateColumn()
   created_at: Date;
 
-  // Date de modification (si le message est édité)
-  @UpdateDateColumn()
-  edited_at: Date;
+  // Date de modification : null tant que le message n'a jamais été modifié
+  @Column({ type: 'timestamp', nullable: true })
+  edited_at: Date | null;
 }

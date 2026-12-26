@@ -1,7 +1,7 @@
 import { Controller, Post, Get, Body, Headers, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
 import { MessageService } from './message.service';
 import { SendMessageDto } from './dto/send-message.dto';
-import { MarkReadDto } from './dto/mark-read.dto';
+import { PageDto } from './dto/page.dto';
 import { JwtAuthGuard } from './guards/jwt.guard';
 import { CurrentUser } from './decorators/current-user.decorator';
 import type { AuthUser } from './types/auth-user';
@@ -41,9 +41,9 @@ export class MessageController {
   async getRoomMessages(
     @Param('roomId', ParseUUIDPipe) roomId: string,
     @Headers('authorization') authorization: string,
-    @Query('page') page: string = '1',
+    @Query() query: PageDto,
   ) {
-    return this.messageService.getRoomMessages(roomId, parseInt(page), authorization);
+    return this.messageService.getRoomMessages(roomId, query.page, authorization);
   }
 
   // POST /messages/:id/read — marquer un message comme lu

@@ -1,4 +1,4 @@
-import { IsString, IsEnum, IsOptional, IsUUID } from 'class-validator';
+import { IsString, IsEnum, IsOptional, IsUUID, MaxLength } from 'class-validator';
 
 // 📘 Pattern — DTO (Data Transfer Object) : décrit la forme des données attendues du client.
 //    Règle d'or : ne jamais faire confiance à ce qui vient de l'extérieur.
@@ -10,8 +10,10 @@ export class SendMessageDto {
   room_id: string;
 
   // Contenu texte (optionnel si c'est un média)
+  // MessageService vérifie qu'il n'est pas vide pour un message texte
   @IsOptional()
   @IsString()
+  @MaxLength(4000)
   content?: string;
 
   // Type du message (text par défaut)
@@ -22,6 +24,7 @@ export class SendMessageDto {
   // URL du média si type != text
   @IsOptional()
   @IsString()
+  @MaxLength(2048)
   media_url?: string;
 
   // ID du message auquel on répond (reply feature)

@@ -5,18 +5,19 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import * as bcrypt from 'bcryptjs';
 import { AuthService } from './auth.service';
 import { User } from './entities/user.entity';
+import { QueryFailedError } from 'typeorm';
 
 // Jest ne sait pas charger ce module (une de ses dépendances est en format ESM).
 // On le remplace : @InjectRedis() demande simplement le provider 'REDIS', fourni plus bas.
 jest.mock('@nestjs-modules/ioredis', () => ({
-  InjectRedis: () => jest.requireActual('@nestjs/common').Inject('REDIS'),
+  InjectRedis: () => jest.requireActual<typeof import('@nestjs/common')>('@nestjs/common').Inject('REDIS'),
 }));
 
 // 📘 Notion — Test unitaire : on teste une classe SEULE, sans vraie base ni vrai Redis.
 // 📘 Notion — Mock : faux objet qui remplace une dépendance (possible grâce à l'injection).
 describe('AuthService', () => {
   let service: AuthService;
-  const users = { findOne: jest.fn(), create: jest.fn((data: unknown) => data), save: jest.fn() };
+  const users = { findOne: jest.fn(), create: jest.fn((data: unknown) => data), save: jest.fn<Promise<void>, [Partial<User> & { password?: string }]>() };
   const redis = { setex: jest.fn(), getdel: jest.fn(), del: jest.fn() };
 
   // Avant chaque test : compteurs remis à zéro et service neuf
@@ -44,7 +45,7 @@ describe('AuthService', () => {
     const saved = users.save.mock.calls[0][0]; // Ce qui a été envoyé à la base
     expect(saved.id).toBeUndefined();
     expect(saved.password).toBeUndefined();
-    expect(await bcrypt.compare('secret1', saved.password_hash)).toBe(true);
+    expect(await bcrypt.compare('secret1', saved.password_hash ?? '')).toBe(true);
   });
 
   it('refuse un email ou username déjà utilisé', async () => {
@@ -52,6 +53,14 @@ describe('AuthService', () => {
 
     await expect(service.register(account)).rejects.toThrow(ConflictException);
     expect(users.save).not.toHaveBeenCalled();
+  });
+
+  it('2 inscriptions simultanées → erreur 409, pas 500', async () => {
+    users.findOne.mockResolvedValue(null);
+    const duplicate = new QueryFailedError('INSERT', [], Object.assign(new Error(), { code: '23505' }));
+    users.save.mockRejectedValueOnce(duplicate);
+
+    await expect(service.register(account)).rejects.toThrow(ConflictException);
   });
 
   it('refuse un mauvais mot de passe', async () => {

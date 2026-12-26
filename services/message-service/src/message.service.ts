@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Message } from './entities/message.entity';
@@ -26,15 +26,29 @@ export class MessageService {
   // ─── ENVOYER UN MESSAGE ──────────────────────────────────────
   // senderId vient du token (fiable), dto vient du body (à ne jamais croire sur parole)
   async sendMessage(senderId: string, dto: SendMessageDto, authorization: string) {
+    const type = dto.type || 'text';
+
+    // Un message doit contenir quelque chose (trim → "   " compte comme vide)
+    if (type === 'text' && !dto.content?.trim()) throw new BadRequestException('Le message est vide');
+    if (type !== 'text' && !dto.media_url) throw new BadRequestException('media_url est obligatoire');
+
     // 🔒 Autorisation : erreur 403 si l'utilisateur n'est pas membre, et la suite ne s'exécute pas
     await this.roomClient.assertMember(dto.room_id, authorization);
+
+    // On ne peut répondre qu'à un message de la MÊME room
+    if (dto.reply_to_id) {
+      const original = await this.messageRepository.findOne({
+        where: { id: dto.reply_to_id, room_id: dto.room_id },
+      });
+      if (!original) throw new BadRequestException('Message d’origine introuvable dans cette room');
+    }
 
     // create() prépare l'objet en mémoire, save() l'écrit en base
     const message = this.messageRepository.create({
       room_id: dto.room_id,
       sender_id: senderId,
       content: dto.content,
-      type: dto.type || 'text',
+      type,
       media_url: dto.media_url,
       reply_to_id: dto.reply_to_id,
     });
@@ -70,30 +84,14 @@ export class MessageService {
   async markAsRead(userId: string, messageId: string, authorization: string) {
     await this.checkMessageAccess(messageId, authorization);
 
-    // 📘 Notion — Upsert : "modifier si ça existe, sinon créer" (les deux cas ci-dessous)
-    // 📘 Notion — Race condition : 2 requêtes simultanées peuvent toutes deux ne rien trouver
-    //    et créer un doublon. Solution habituelle : contrainte UNIQUE (message_id, user_id).
-    // Vérifie si un status existe déjà pour ce user/message
-    const existing = await this.statusRepository.findOne({
-      where: { message_id: messageId, user_id: userId },
-    });
+    // 📘 Notion — Race condition : si on cherche PUIS on crée, 2 requêtes simultanées peuvent
+    //    toutes deux ne rien trouver et créer un doublon.
+    // 📘 Notion — Upsert : "modifier si ça existe, sinon créer" en UNE seule opération.
+    //    La base s'appuie sur la contrainte UNIQUE (message_id, user_id) : pas de doublon.
+    const key = { message_id: messageId, user_id: userId };
+    await this.statusRepository.upsert({ ...key, status: 'read' }, ['message_id', 'user_id']);
 
-    if (existing) {
-      // Met à jour le status existant
-      existing.status = 'read';
-      await this.statusRepository.save(existing);
-      return existing;
-    }
-
-    // Crée un nouveau status
-    const status = this.statusRepository.create({
-      message_id: messageId,
-      user_id: userId,
-      status: 'read',
-    });
-
-    await this.statusRepository.save(status);
-    return status;
+    return this.statusRepository.findOneByOrFail(key);
   }
 
   // ─── RÉCUPÉRER LE STATUS D'UN MESSAGE ───────────────────────

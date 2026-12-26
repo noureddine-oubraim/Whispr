@@ -18,6 +18,12 @@ export class Room {
   @Column({ nullable: true })
   avatar_url: string;
 
+  // Chat privé uniquement : "idAlice:idBob". UNIQUE → une seule conversation par paire de users.
+  // (null pour les groupes : PostgreSQL accepte plusieurs null dans une colonne UNIQUE)
+  // select: false → détail interne, jamais renvoyé au client
+  @Column({ nullable: true, unique: true, select: false })
+  private_key: string;
+
   @CreateDateColumn()
   created_at: Date;
 

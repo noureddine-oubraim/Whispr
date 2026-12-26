@@ -1,6 +1,7 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { ILike } from 'typeorm';
 import { User } from './entities/user.entity';
 import { UserService } from './user.service';
 
@@ -44,6 +45,17 @@ describe('UserService', () => {
     expect(profile.bio).toBe('Salut');
     expect(profile).not.toHaveProperty('email');
     expect(profile).not.toHaveProperty('password_hash');
+  });
+
+  it('recherche : ignore les majuscules et traite % comme un vrai caractère', async () => {
+    users.find.mockResolvedValue([]);
+    await service.searchUsers(' 50% ');
+    expect(users.find).toHaveBeenCalledWith({ where: { username: ILike('%50\\%%') }, take: 10 });
+  });
+
+  it('recherche vide → aucun résultat, sans interroger la base', async () => {
+    await expect(service.searchUsers()).resolves.toEqual([]);
+    expect(users.find).not.toHaveBeenCalled();
   });
 
   it('erreur 404 si le user n\'existe pas', async () => {

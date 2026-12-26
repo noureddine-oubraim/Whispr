@@ -1,8 +1,9 @@
 import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Like } from 'typeorm';
+import { Repository, ILike, In } from 'typeorm';
 import { User } from './entities/user.entity';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { isUniqueViolation } from './utils/unique-violation';
 
 @Injectable()
 export class UserService {
@@ -20,9 +21,7 @@ export class UserService {
     // Si pas trouvé → erreur 404
     if (!user) throw new NotFoundException('Utilisateur introuvable');
 
-    // Retourne le profil sans le password_hash
-    const { password_hash, ...profile } = user;
-    return profile;
+    return this.toPrivateProfile(user);
   }
 
   // ─── UPDATE MY PROFILE ──────────────────────────────────────
@@ -43,11 +42,15 @@ export class UserService {
     // Seulement les champs envoyés sont modifiés, les autres restent intacts
     // 🔒 Sans danger car ValidationPipe (main.ts) refuse tout champ absent du DTO (id, password_hash...)
     Object.assign(user, dto);
-    await this.userRepository.save(user);
+    try {
+      await this.userRepository.save(user);
+    } catch (error) {
+      // Quelqu'un a pris ce username entre la vérification et l'enregistrement
+      if (isUniqueViolation(error)) throw new ConflictException('Username déjà utilisé');
+      throw error;
+    }
 
-    // Retourne le profil mis à jour sans le password_hash
-    const { password_hash, ...profile } = user;
-    return profile;
+    return this.toPrivateProfile(user);
   }
 
   // ─── GET USER BY USERNAME ────────────────────────────────────
@@ -55,7 +58,42 @@ export class UserService {
     const user = await this.userRepository.findOne({ where: { username } });
     if (!user) throw new NotFoundException('Utilisateur introuvable');
 
-    // Retourne uniquement les infos publiques (pas le password, pas l'email)
+    return this.toPublicProfile(user);
+  }
+
+  // ─── GET USERS BY IDS ───────────────────────────────────────
+  // Utilisé par room-service (vérifier que les membres existent) et utile au frontend
+  // (afficher le nom des membres). Les IDs inconnus sont simplement absents du résultat.
+  async getUsersByIds(ids: string[]) {
+    const users = await this.userRepository.find({ where: { id: In(ids) } });
+    return users.map((user) => this.toPublicProfile(user));
+  }
+
+  // ─── SEARCH USERS ───────────────────────────────────────────
+  async searchUsers(query: string = '') {
+    const text = query.trim();
+    if (!text) return []; // Rien à chercher
+
+    // En SQL, % et _ veulent dire "n'importe quoi" : on met un \ devant pour chercher
+    // le vrai caractère (sinon "%" renverrait tout le monde)
+    const escaped = text.replace(/[\\%_]/g, '\\$&');
+
+    // ILike(`%...%`) → username qui CONTIENT le texte, sans tenir compte des majuscules
+    // Exemple: "NOUR" → trouve "nour.dev", "noureddine", "anour"
+    const users = await this.userRepository.find({
+      where: { username: ILike(`%${escaped}%`) },
+      // Limite à 10 résultats pour ne pas surcharger
+      take: 10,
+    });
+
+    return users.map(({ id, username, avatar_url }) => ({ id, username, avatar_url }));
+  }
+
+  // ─── CE QU'ON MONTRE D'UN USER (méthodes privées) ───────────
+  // 🔒 On liste les champs autorisés : un futur champ secret ne pourra pas sortir par oubli
+
+  // Visible par tout le monde
+  private toPublicProfile(user: User) {
     return {
       id: user.id,
       username: user.username,
@@ -66,21 +104,8 @@ export class UserService {
     };
   }
 
-  // ─── SEARCH USERS ───────────────────────────────────────────
-  async searchUsers(query: string) {
-    // Like(`%${query}%`) → cherche les users dont le username CONTIENT le query
-    // Exemple: query = "nour" → trouve "nour.dev", "noureddine", "anour"
-    const users = await this.userRepository.find({
-      where: { username: Like(`%${query}%`) },
-      // Limite à 10 résultats pour ne pas surcharger
-      take: 10,
-    });
-
-    // Retourne uniquement les infos publiques pour chaque user trouvé
-    return users.map(({ id, username, avatar_url }) => ({
-      id,
-      username,
-      avatar_url,
-    }));
+  // Visible seulement par le user lui-même : avec l'email, mais jamais le password_hash
+  private toPrivateProfile(user: User) {
+    return { ...this.toPublicProfile(user), email: user.email };
   }
 }

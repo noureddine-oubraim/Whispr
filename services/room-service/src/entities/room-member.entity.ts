@@ -1,7 +1,8 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, ManyToOne, JoinColumn, Unique } from 'typeorm';
 import { Room } from './room.entity';
 
 @Entity('room_members')
+@Unique(['room_id', 'user_id']) // Un user ne peut être qu'une seule fois dans une room
 export class RoomMember {
   @PrimaryGeneratedColumn('uuid')
   id: string;

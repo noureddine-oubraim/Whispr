@@ -1,7 +1,8 @@
-import { IsString, IsOptional, Matches, MinLength, MaxLength } from 'class-validator';
+import { IsString, IsOptional, Matches, MinLength, MaxLength, ValidateIf } from 'class-validator';
 
 export class UpdateProfileDto {
-  @IsOptional()
+  // Optionnel, mais ne peut pas être null (contrairement à @IsOptional qui l'accepte)
+  @ValidateIf((dto: UpdateProfileDto) => dto.username !== undefined)
   @IsString()
   @Matches(/^[a-zA-Z0-9._]{3,20}$/, {
     message: 'Username: lettres, chiffres, point et _ uniquement (3-20 caractères)',

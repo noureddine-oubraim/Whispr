@@ -1,13 +1,20 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   // 🔒 whitelist + forbidNonWhitelisted → erreur 400 si le client envoie un champ absent du DTO
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }));
+  // transform → convertit le JSON reçu en vraie instance du DTO (ex: "2" → 2 avec @Type)
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+
+  // 📘 Notion — CORS : le navigateur bloque les appels vers une autre adresse, sauf si le serveur
+  //    l'autorise. Ici on autorise uniquement notre frontend.
+  app.enableCors({ origin: app.get(ConfigService).getOrThrow<string>('FRONTEND_URL') });
   await app.listen(3002);
   console.log('User service running on port 3002');
 }
 
-bootstrap();
+// void → on indique volontairement qu'on n'attend pas le résultat
+void bootstrap();

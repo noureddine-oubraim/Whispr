@@ -9,6 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { User } from './entities/user.entity';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { isUniqueViolation } from './utils/unique-violation';
 import type { JwtPayload } from './types/auth-user';
 
 @Injectable()
@@ -48,7 +49,13 @@ export class AuthService {
     });
 
     // Sauvegarde en base PostgreSQL
-    await this.userRepository.save(user);
+    try {
+      await this.userRepository.save(user);
+    } catch (error) {
+      // 2 inscriptions identiques en même temps : la base refuse la 2e → 409 au lieu de 500
+      if (isUniqueViolation(error)) throw new ConflictException('Email ou username déjà utilisé');
+      throw error;
+    }
 
     return { message: 'Compte créé avec succès' };
   }

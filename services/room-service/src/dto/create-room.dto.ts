@@ -1,4 +1,4 @@
-import { IsString, IsEnum, IsOptional, IsArray, IsUUID, MinLength } from 'class-validator';
+import { IsString, IsEnum, IsOptional, IsArray, IsUUID, MinLength, ArrayMaxSize, ArrayUnique } from 'class-validator';
 
 export class CreateRoomDto {
   // Type de room: privée (2 personnes) ou groupe
@@ -12,7 +12,10 @@ export class CreateRoomDto {
   name?: string;
 
   // Liste des IDs des membres à inviter dans la room
+  // @ArrayUnique → refuse 2 fois la même personne
   @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(100)
   @IsUUID('4', { each: true })
   members: string[];
 }

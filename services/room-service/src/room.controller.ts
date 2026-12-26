@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Body, Param, UseGuards } from '@nestjs/common';
+import { Controller, Post, Get, Body, Headers, Param, ParseUUIDPipe, UseGuards } from '@nestjs/common';
 import { RoomService } from './room.service';
 import { CreateRoomDto } from './dto/create-room.dto';
 import { AddMemberDto } from './dto/add-member.dto';
@@ -13,8 +13,12 @@ export class RoomController {
   // POST /rooms — créer une room privée ou un groupe
   @Post()
   @UseGuards(JwtAuthGuard)
-  async createRoom(@CurrentUser() user: AuthUser, @Body() dto: CreateRoomDto) {
-    return this.roomService.createRoom(user.id, dto);
+  async createRoom(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: CreateRoomDto,
+    @Headers('authorization') authorization: string, // Transmis à user-service
+  ) {
+    return this.roomService.createRoom(user.id, dto, authorization);
   }
 
   // GET /rooms — récupérer toutes les rooms du user connecté
@@ -25,9 +29,10 @@ export class RoomController {
   }
 
   // GET /rooms/:id — récupérer une room par son ID
+  // ParseUUIDPipe → erreur 400 si l'ID n'a pas le format UUID
   @Get(':id')
   @UseGuards(JwtAuthGuard)
-  async getRoomById(@CurrentUser() user: AuthUser, @Param('id') roomId: string) {
+  async getRoomById(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) roomId: string) {
     return this.roomService.getRoomById(roomId, user.id);
   }
 
@@ -36,9 +41,10 @@ export class RoomController {
   @UseGuards(JwtAuthGuard)
   async addMember(
     @CurrentUser() user: AuthUser,
-    @Param('id') roomId: string,
+    @Param('id', ParseUUIDPipe) roomId: string,
     @Body() dto: AddMemberDto,
+    @Headers('authorization') authorization: string,
   ) {
-    return this.roomService.addMember(roomId, user.id, dto);
+    return this.roomService.addMember(roomId, user.id, dto, authorization);
   }
 }

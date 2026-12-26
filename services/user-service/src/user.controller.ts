@@ -1,6 +1,7 @@
 import { Controller, Get, Put, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { UserService } from './user.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { UserIdsDto } from './dto/user-ids.dto';
 import { JwtAuthGuard } from './guards/jwt.guard';
 import { CurrentUser } from './decorators/current-user.decorator';
 import type { AuthUser } from './types/auth-user';
@@ -29,8 +30,16 @@ export class UserController {
   // @Query('q') → extrait le paramètre "q" depuis l'URL (?q=nour)
   @Get('search')
   @UseGuards(JwtAuthGuard)
-  async search(@Query('q') query: string) {
+  async search(@Query('q') query?: string) {
     return this.userService.searchUsers(query);
+  }
+
+  // GET /users/by-ids?ids=a,b — profils publics de plusieurs users en une seule requête
+  // ⚠️ Doit rester AVANT :username, sinon NestJS prendrait "by-ids" pour un username
+  @Get('by-ids')
+  @UseGuards(JwtAuthGuard)
+  async getUsersByIds(@Query() query: UserIdsDto) {
+    return this.userService.getUsersByIds(query.ids);
   }
 
   // GET /users/:username — voir le profil public d'un user

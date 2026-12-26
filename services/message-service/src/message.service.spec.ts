@@ -1,4 +1,4 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Message } from './entities/message.entity';
@@ -12,7 +12,7 @@ import { RoomClient } from './room.client';
 describe('MessageService', () => {
   let service: MessageService;
   const messages = { findOne: jest.fn(), find: jest.fn(), create: jest.fn((data: unknown) => data), save: jest.fn() };
-  const statuses = { findOne: jest.fn(), find: jest.fn(), create: jest.fn((data: unknown) => data), save: jest.fn() };
+  const statuses = { find: jest.fn(), upsert: jest.fn(), findOneByOrFail: jest.fn() };
   const roomClient = { assertMember: jest.fn() };
 
   beforeEach(async () => {
@@ -38,6 +38,19 @@ describe('MessageService', () => {
     expect(message).toMatchObject({ sender_id: 'alice', content: 'salut', type: 'text' });
   });
 
+  it.each([undefined, '', '   '])('refuse un message texte vide (%p)', async (content) => {
+    await expect(service.sendMessage('alice', { room_id: 'r1', content }, 'Bearer x')).rejects.toThrow(BadRequestException);
+    expect(messages.save).not.toHaveBeenCalled();
+  });
+
+  it('refuse une réponse à un message qui n’est pas dans la room', async () => {
+    messages.findOne.mockResolvedValue(null);
+    const dto = { room_id: 'r1', content: 'ok', reply_to_id: 'm9' };
+
+    await expect(service.sendMessage('alice', dto, 'Bearer x')).rejects.toThrow(BadRequestException);
+    expect(messages.findOne).toHaveBeenCalledWith({ where: { id: 'm9', room_id: 'r1' } });
+  });
+
   // 🔒 Ces tests empêchent la faille de revenir si quelqu'un modifie le code plus tard
   describe('un non-membre est refusé', () => {
     beforeEach(() => {
@@ -46,7 +59,7 @@ describe('MessageService', () => {
     });
 
     it('envoyer', async () => {
-      await expect(service.sendMessage('eve', { room_id: 'r1' }, 'Bearer x')).rejects.toThrow(ForbiddenException);
+      await expect(service.sendMessage('eve', { room_id: 'r1', content: 'x' }, 'Bearer x')).rejects.toThrow(ForbiddenException);
       expect(messages.save).not.toHaveBeenCalled();
     });
 
@@ -57,7 +70,7 @@ describe('MessageService', () => {
 
     it('marquer comme lu', async () => {
       await expect(service.markAsRead('eve', 'm1', 'Bearer x')).rejects.toThrow(ForbiddenException);
-      expect(statuses.save).not.toHaveBeenCalled();
+      expect(statuses.upsert).not.toHaveBeenCalled();
     });
 
     it('voir le statut', async () => {

@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { RoomController } from './room.controller';
 import { RoomService } from './room.service';
+import { UserClient } from './user.client';
 import { Room } from './entities/room.entity';
 import { RoomMember } from './entities/room-member.entity';
 import { JwtStrategy } from './strategies/jwt.strategy';
@@ -31,6 +32,6 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     TypeOrmModule.forFeature([Room, RoomMember]),
   ],
   controllers: [RoomController],
-  providers: [RoomService, JwtStrategy], // JwtStrategy suffit pour VÉRIFIER les tokens
+  providers: [RoomService, UserClient, JwtStrategy], // JwtStrategy suffit pour VÉRIFIER les tokens
 })
 export class AppModule {}
