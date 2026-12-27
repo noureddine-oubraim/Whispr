@@ -3,6 +3,11 @@ import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module';
 
+// 📘 Notion — UTC : l'heure de référence mondiale. La base (Docker) enregistre en UTC, donc le
+//    service doit lire en UTC aussi, sinon les heures sont décalées. Le navigateur, lui,
+//    convertit vers l'heure de l'utilisateur.
+process.env.TZ = 'UTC';
+
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   // 🔒 whitelist + forbidNonWhitelisted → erreur 400 si le client envoie un champ absent du DTO

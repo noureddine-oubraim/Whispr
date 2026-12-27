@@ -4,6 +4,11 @@ import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module';
 
 // Point d'entrée : c'est le premier fichier exécuté au démarrage du service
+// 📘 Notion — UTC : l'heure de référence mondiale. La base (Docker) enregistre en UTC, donc le
+//    service doit lire en UTC aussi, sinon les heures sont décalées. Le navigateur, lui,
+//    convertit vers l'heure de l'utilisateur.
+process.env.TZ = 'UTC';
+
 async function bootstrap() {
   // Crée l'application à partir du module racine
   const app = await NestFactory.create(AppModule);
