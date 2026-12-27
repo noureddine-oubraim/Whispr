@@ -1,18 +1,32 @@
-import { OnGatewayConnection, OnGatewayInit, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
+import {
+  ConnectedSocket,
+  MessageBody,
+  OnGatewayConnection,
+  OnGatewayInit,
+  SubscribeMessage,
+  WebSocketGateway,
+  WebSocketServer,
+} from '@nestjs/websockets';
 import { JwtService } from '@nestjs/jwt';
+import { isUUID } from 'class-validator';
 import type { DefaultEventsMap, Server, Socket } from 'socket.io';
 import type { JwtPayload } from '../types/auth-user';
 import type { Message } from '../entities/message.entity';
+import { RoomClient } from '../room.client';
 
 // Événements envoyés au frontend : nom → données
 export interface ServerEvents {
   message_created: (message: Message) => void;
   message_read: (read: { message_id: string; room_id: string; user_id: string }) => void;
+  typing: (typing: { room_id: string; user_id: string }) => void;
 }
+// Un autre événement, room_updated, est envoyé par room-service (voir room.notifier.ts)
 
 // Ce qu'on retient pour chaque connexion
 interface SocketData {
   userId: string;
+  token: string; // Pour demander à room-service si le user est membre
+  lastTyping: number;
   expiresAt: number; // En millisecondes
 }
 
@@ -27,24 +41,29 @@ const userGroup = (userId: string) => `user:${userId}`;
 //    en premier.
 // 📘 Pattern — Observer : les navigateurs s'abonnent en se connectant, et le serveur les prévient
 //    quand il se passe quelque chose.
-// Le client n'envoie rien ici : il écrit toujours par HTTP (POST /messages), où les droits et les
-// données sont déjà vérifiés. Le WebSocket sert uniquement à PRÉVENIR.
-// ⚠️ Avec plusieurs copies de message-service, il faudra l'adaptateur Redis de Socket.io.
+// Les messages passent toujours par HTTP (POST /messages), où les droits et les données sont déjà
+// vérifiés. Le client n'envoie ici qu'un signal sans importance : "je suis en train d'écrire".
+// Plusieurs copies de message-service se parlent grâce à Redis (voir redis-io.adapter.ts).
 @WebSocketGateway({ transports: ['websocket'] })
 export class MessageGateway implements OnGatewayInit<WhisprServer>, OnGatewayConnection<WhisprSocket> {
   @WebSocketServer()
   private readonly server: WhisprServer;
 
-  constructor(private jwtService: JwtService) {}
+  constructor(
+    private jwtService: JwtService,
+    private roomClient: RoomClient,
+  ) {}
 
   // 📘 Notion — Middleware : code exécuté AVANT d'accepter la connexion
   // 🔒 Sans token valide, la connexion est refusée
   afterInit(server: WhisprServer) {
     server.use((socket, next) => {
       try {
-        const token: unknown = socket.handshake.auth.token;
-        const payload = this.jwtService.verify<JwtPayload & { exp: number }>(String(token));
+        const token = String(socket.handshake.auth.token);
+        const payload = this.jwtService.verify<JwtPayload & { exp: number }>(token);
         socket.data.userId = payload.sub;
+        socket.data.token = token;
+        socket.data.lastTyping = 0;
         socket.data.expiresAt = payload.exp * 1000;
         next();
       } catch {
@@ -60,6 +79,30 @@ export class MessageGateway implements OnGatewayInit<WhisprServer>, OnGatewayCon
     //    Le frontend revient aussitôt avec un token neuf.
     const timer = setTimeout(() => socket.disconnect(true), socket.data.expiresAt - Date.now());
     socket.on('disconnect', () => clearTimeout(timer));
+  }
+
+  // ─── « ALICE ÉCRIT… » ───────────────────────────────────────
+  // 📘 Notion — @SubscribeMessage : l'équivalent de @Post(), mais pour un événement WebSocket
+  // Rien n'est enregistré : cette information ne vaut plus rien quelques secondes après
+  @SubscribeMessage('typing')
+  async handleTyping(@ConnectedSocket() socket: WhisprSocket, @MessageBody() roomId: unknown): Promise<void> {
+    if (!isUUID(roomId)) return; // 🔒 Ne jamais faire confiance à ce qui vient du client
+
+    // 📘 Notion — Throttle : au plus 1 signal par seconde et par connexion, le reste est ignoré.
+    // 🔒 Le frontend se limite déjà, mais un pirate peut envoyer ce qu'il veut
+    const now = Date.now();
+    if (now - socket.data.lastTyping < 1000) return;
+    socket.data.lastTyping = now;
+
+    const { userId, token } = socket.data;
+    try {
+      // 🔒 Même vérification que pour un message : Eve ne peut pas "écrire" chez Alice et Bob
+      const memberIds = await this.roomClient.assertMember(roomId as string, `Bearer ${token}`);
+      const others = memberIds.filter((id) => id !== userId);
+      this.sendToUsers(others, 'typing', { room_id: roomId as string, user_id: userId });
+    } catch {
+      // Pas membre, ou room-service en panne : on ignore, ce signal n'est pas important
+    }
   }
 
   // Prévient des utilisateurs précis. Ceux qui ne sont pas connectés ne reçoivent rien :

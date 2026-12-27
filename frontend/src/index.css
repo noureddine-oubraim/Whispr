@@ -135,6 +135,7 @@ form { display: grid; gap: 16px; }
 /* Apparaît après 2 s seulement : une reconnexion rapide ne fait pas clignoter l'écran */
 .offline { padding: 6px 16px; background: var(--accent); text-align: center; animation: appear 0s 2s backwards; }
 @keyframes appear { from { visibility: hidden; position: absolute; } }
+.typing { min-height: 24px; padding: 0 16px; font-size: 14px; color: var(--muted); }
 .back { display: none; }
 
 .messages { flex: 1; overflow-y: auto; overflow-anchor: none; padding: 16px; }

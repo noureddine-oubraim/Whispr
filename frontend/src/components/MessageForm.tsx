@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { sendMessage } from '../api'
+import { socket } from '../api/socket'
 import { errorText } from '../utils/display'
 import type { Message } from '../types'
 
@@ -16,6 +17,17 @@ export function MessageForm({ roomId, replyTo, replyAuthor, onCancelReply, onSen
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
+  // 📘 Notion — Throttle : au plus 1 signal toutes les 2,5 s, même si on tape 50 lettres.
+  //    À ne pas confondre avec le debounce (UserSearch), qui attend qu'on ARRÊTE de taper.
+  const lastSignal = useRef(0)
+
+  function signalTyping() {
+    if (Date.now() - lastSignal.current < 2500) return
+    lastSignal.current = Date.now()
+    // volatile → si la ligne est coupée, le signal est jeté : inutile de l'envoyer plus tard
+    socket.volatile.emit('typing', roomId)
+  }
+
   async function submit() {
     if (busy || !text.trim()) return
     setBusy(true) // Empêche d'envoyer 2 fois le même message
@@ -24,6 +36,8 @@ export function MessageForm({ roomId, replyTo, replyAuthor, onCancelReply, onSen
       const message = await sendMessage(roomId, text.trim(), replyTo?.id)
       // On vide le champ seulement si l'envoi a réussi, et si on n'a rien retapé entre-temps
       setText((current) => (current === text ? '' : current))
+      // Prochain signal possible dans 1 s (et pas 2,5) : le serveur ignore ceux qui sont plus rapprochés
+      lastSignal.current = Date.now() - 1500
       onSent(message)
     } catch (error) {
       setError(errorText(error))
@@ -56,7 +70,10 @@ export function MessageForm({ roomId, replyTo, replyAuthor, onCancelReply, onSen
         rows={1}
         maxLength={4000}
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          setText(event.target.value)
+          if (event.target.value.trim()) signalTyping()
+        }}
         onKeyDown={(event) => {
           // Entrée = envoyer, Maj + Entrée = nouvelle ligne
           // isComposing → Entrée sert parfois à valider un mot (clavier japonais, chinois…)

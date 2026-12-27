@@ -54,9 +54,12 @@ export function ChatPage({ myId }: { myId: string }) {
   useEffect(() => {
     // À chaque (re)connexion, on recharge : des choses ont pu arriver pendant la coupure
     socket.on('connect', reload)
+    // Ajouté à un groupe, ou nouveau membre dans un groupe → room-service nous prévient
+    socket.on('room_updated', reload)
     socket.connect()
     return () => {
       socket.off('connect', reload)
+      socket.off('room_updated', reload)
       socket.disconnect()
     }
   }, [reload])

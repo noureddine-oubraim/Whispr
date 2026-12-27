@@ -6,6 +6,7 @@ import { Room } from './entities/room.entity';
 import { RoomMember } from './entities/room-member.entity';
 import { RoomService } from './room.service';
 import { UserClient } from './user.client';
+import { RoomNotifier } from './room.notifier';
 
 describe('RoomService', () => {
   let service: RoomService;
@@ -14,6 +15,7 @@ describe('RoomService', () => {
   const rooms = { findOne: jest.fn(), manager: { transaction } };
   const members = { find: jest.fn(), save: jest.fn() };
   const userClient = { assertUsersExist: jest.fn() };
+  const notifier = { roomUpdated: jest.fn() };
 
   const group = {
     id: 'r1',
@@ -35,6 +37,7 @@ describe('RoomService', () => {
         { provide: getRepositoryToken(Room), useValue: rooms },
         { provide: getRepositoryToken(RoomMember), useValue: members },
         { provide: UserClient, useValue: userClient },
+        { provide: RoomNotifier, useValue: notifier },
       ],
     }).compile();
     service = module.get(RoomService);
@@ -54,6 +57,18 @@ describe('RoomService', () => {
   it("erreur 404 si la room n'existe pas", async () => {
     rooms.findOne.mockResolvedValue(null);
     await expect(service.getRoomById('r1', 'alice')).rejects.toThrow(NotFoundException);
+  });
+
+  it('ajouter un membre prévient tout le groupe, nouveau compris', async () => {
+    rooms.findOne.mockResolvedValue(group);
+    await service.addMember('r1', 'alice', { user_id: 'eve' }, 'Bearer x');
+    expect(notifier.roomUpdated).toHaveBeenCalledWith('r1', ['alice', 'bob', 'eve']);
+  });
+
+  it('un ajout refusé ne prévient personne', async () => {
+    rooms.findOne.mockResolvedValue(group);
+    await expect(service.addMember('r1', 'bob', { user_id: 'eve' }, 'Bearer x')).rejects.toThrow(ForbiddenException);
+    expect(notifier.roomUpdated).not.toHaveBeenCalled();
   });
 
   describe('chat privé', () => {

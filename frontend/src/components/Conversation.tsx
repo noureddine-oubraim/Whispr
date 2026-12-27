@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PAGE_SIZE, getMessageStatus, getMessages, markAsRead } from '../api'
 import { socket } from '../api/socket'
 import { errorText, formatDay, personName, roomName } from '../utils/display'
-import { useConnected, useVisible } from '../utils/hooks'
+import { useConnected, useTyping, useVisible } from '../utils/hooks'
 import type { Message, People, ReadEvent, Room } from '../types'
 import { MembersModal } from './MembersModal'
 import { MessageBubble } from './MessageBubble'
@@ -47,6 +47,7 @@ export function Conversation({ room, people, myId, onRoomChanged, onBack }: Prop
   const [error, setError] = useState('')
   const connected = useConnected()
   const visible = useVisible()
+  const typing = useTyping(room.id)
 
   // ─── Charger la 1re page, à l'ouverture et après une reconnexion ───
   useEffect(() => {
@@ -228,6 +229,12 @@ export function Conversation({ room, people, myId, onRoomChanged, onBack }: Prop
       </div>
 
       {error && <p className="error" role="alert">{error}</p>}
+
+      {/* Toujours présent, même vide : la page ne saute pas quand quelqu'un écrit */}
+      <p className="typing" aria-live="polite">
+        {typing.length > 0 &&
+          `${typing.map((id) => personName(people, id)).join(', ')} ${typing.length > 1 ? 'écrivent' : 'écrit'}…`}
+      </p>
 
       <MessageForm
         roomId={room.id}

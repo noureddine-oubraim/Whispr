@@ -1,18 +1,26 @@
 import { io, type Socket } from 'socket.io-client'
-import type { Message, ReadEvent } from '../types'
+import type { Message, ReadEvent, TypingEvent } from '../types'
 import { SOCKET_URL, renewSession } from './http'
 import { getSession } from './session'
 
 // Événements reçus. Mêmes noms que ServerEvents dans message.gateway.ts
+// (room_updated vient de room-service : room.notifier.ts)
 interface ServerEvents {
   message_created: (message: Message) => void
   message_read: (read: ReadEvent) => void
+  typing: (typing: TypingEvent) => void
+  room_updated: (room: { room_id: string }) => void
+}
+
+// Événements envoyés
+interface ClientEvents {
+  typing: (roomId: string) => void
 }
 
 // 📘 Notion — WebSocket : une ligne qui reste ouverte avec le serveur, comme un appel téléphonique.
 //    Socket.io s'occupe des détails : si le Wi-Fi coupe, il se reconnecte tout seul.
 // Une seule ligne pour toute l'app. autoConnect: false → ChatPage l'ouvre quand on est connecté
-export const socket: Socket<ServerEvents, Record<string, never>> = io(SOCKET_URL, {
+export const socket: Socket<ServerEvents, ClientEvents> = io(SOCKET_URL, {
   autoConnect: false,
   transports: ['websocket'],
   // Fonction (et pas une valeur) → relit le token à CHAQUE connexion, donc toujours le plus récent

@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module';
+import { RedisIoAdapter } from './gateway/redis-io.adapter';
 
 // Point d'entrée : c'est le premier fichier exécuté au démarrage du service
 // 📘 Notion — UTC : l'heure de référence mondiale. La base (Docker) enregistre en UTC, donc le
@@ -22,6 +23,9 @@ async function bootstrap() {
   // 📘 Notion — CORS : le navigateur bloque les appels vers une autre adresse, sauf si le serveur
   //    l'autorise. Ici on autorise uniquement notre frontend.
   app.enableCors({ origin: app.get(ConfigService).getOrThrow<string>('FRONTEND_URL') });
+
+  // Temps réel : partagé entre toutes les copies du service grâce à Redis
+  app.useWebSocketAdapter(new RedisIoAdapter(app, app.get(ConfigService).getOrThrow<string>('REDIS_URL')));
 
   // Chaque service a son port : auth 3001, user 3002, room 3003, message 3004
   await app.listen(3004);

@@ -1,4 +1,5 @@
 import { JwtService } from '@nestjs/jwt';
+import type { RoomClient } from '../room.client';
 import { MessageGateway } from './message.gateway';
 
 type Middleware = (socket: unknown, next: (error?: Error) => void) => void;
@@ -7,11 +8,12 @@ describe('MessageGateway', () => {
   const jwt = new JwtService({ secret: 'cle-de-test' });
   const emit = jest.fn();
   const server = { use: jest.fn(), to: jest.fn(() => ({ emit })) };
+  const assertMember = jest.fn();
   let gateway: MessageGateway;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    gateway = new MessageGateway(jwt);
+    gateway = new MessageGateway(jwt, { assertMember } as unknown as RoomClient);
     Object.assign(gateway, { server }); // En vrai, c'est @WebSocketServer() qui le remplit
   });
 
@@ -49,5 +51,35 @@ describe('MessageGateway', () => {
   it('n’envoie à personne si la liste est vide', () => {
     gateway.sendToUsers([], 'message_read', { message_id: 'm1', room_id: 'r1', user_id: 'bob' });
     expect(server.to).not.toHaveBeenCalled();
+  });
+
+  describe('« écrit… »', () => {
+    const roomId = '11111111-1111-4111-8111-111111111111';
+    const typing = (socket: unknown, room: unknown = roomId) => gateway.handleTyping(socket as never, room);
+    const alice = () => ({ data: { userId: 'alice', token: 't', lastTyping: 0 } });
+
+    it('prévient les autres membres, pas Alice elle-même', async () => {
+      assertMember.mockResolvedValue(['alice', 'bob']);
+      await typing(alice());
+      expect(assertMember).toHaveBeenCalledWith(roomId, 'Bearer t');
+      expect(server.to).toHaveBeenCalledWith(['user:bob']);
+      expect(emit).toHaveBeenCalledWith('typing', { room_id: roomId, user_id: 'alice' });
+    });
+
+    it('ignore un non-membre', async () => {
+      assertMember.mockRejectedValue(new Error('403'));
+      await typing(alice());
+      expect(server.to).not.toHaveBeenCalled();
+    });
+
+    it('ignore une room invalide et les signaux trop rapprochés', async () => {
+      assertMember.mockResolvedValue(['alice', 'bob']);
+      const socket = alice();
+      await typing(socket, { id: 'pirate' });
+      expect(assertMember).not.toHaveBeenCalled();
+      await typing(socket);
+      await typing(socket);
+      expect(assertMember).toHaveBeenCalledTimes(1);
+    });
   });
 });

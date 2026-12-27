@@ -12,6 +12,7 @@ import { RoomMember } from './entities/room-member.entity';
 import { CreateRoomDto } from './dto/create-room.dto';
 import { AddMemberDto } from './dto/add-member.dto';
 import { UserClient } from './user.client';
+import { RoomNotifier } from './room.notifier';
 import { isUniqueViolation } from './utils/unique-violation';
 
 @Injectable()
@@ -25,6 +26,9 @@ export class RoomService {
 
     // Demande à user-service si les utilisateurs existent
     private userClient: UserClient,
+
+    // Prévient les membres en direct (temps réel)
+    private notifier: RoomNotifier,
   ) {}
 
   // ─── CRÉER UNE ROOM ─────────────────────────────────────────
@@ -83,6 +87,7 @@ export class RoomService {
       { user_id: userId, role: 'admin' },
       ...others.map((id) => ({ user_id: id, role: 'member' as const })),
     ]);
+    this.notifier.roomUpdated(roomId, [userId, ...others]); // Le groupe apparaît chez eux sans F5
     return this.getRoomById(roomId, userId);
   }
 
@@ -153,6 +158,9 @@ export class RoomService {
       if (isUniqueViolation(error)) throw new ConflictException('Déjà membre du groupe');
       throw error;
     }
+
+    // Les anciens membres voient le nouveau, et le nouveau voit le groupe
+    this.notifier.roomUpdated(roomId, [...room.members.map((m) => m.user_id), dto.user_id]);
 
     return { message: 'Membre ajouté avec succès' };
   }

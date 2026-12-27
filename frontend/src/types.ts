@@ -60,6 +60,12 @@ export interface ReadEvent {
   user_id: string
 }
 
+// "user_id est en train d'écrire dans room_id"
+export interface TypingEvent {
+  room_id: string
+  user_id: string
+}
+
 export interface Session {
   accessToken: string // Prouve qui on est, valable 15 minutes
   refreshToken: string // Sert à obtenir un nouvel accessToken, valable 7 jours
