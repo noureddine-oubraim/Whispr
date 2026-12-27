@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getRooms, getUsersByIds, logout } from '../api'
+import { socket } from '../api/socket'
 import { errorText, personName, roomName } from '../utils/display'
-import type { People, Room } from '../types'
+import type { Message, People, Room } from '../types'
 import { Avatar } from './Avatar'
 import { Conversation } from './Conversation'
 import { NewRoomModal } from './NewRoomModal'
@@ -24,6 +25,7 @@ export function ChatPage({ myId }: { myId: string }) {
   const [rooms, setRooms] = useState<Room[] | null>(null) // null = pas encore chargé
   const [people, setPeople] = useState<People>({})
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [unread, setUnread] = useState<Record<string, number>>({}) // room → messages non lus
   const [modal, setModal] = useState<'new' | 'profile' | null>(null)
   const [error, setError] = useState('')
 
@@ -46,6 +48,41 @@ export function ChatPage({ myId }: { myId: string }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- les set... viennent après l'attente du serveur
     void reload()
   }, [reload])
+
+  // ─── Temps réel ─────────────────────────────────────────────
+  // Ouvre la ligne avec le serveur, et la ferme quand on quitte le chat (déconnexion)
+  useEffect(() => {
+    // À chaque (re)connexion, on recharge : des choses ont pu arriver pendant la coupure
+    socket.on('connect', reload)
+    socket.connect()
+    return () => {
+      socket.off('connect', reload)
+      socket.disconnect()
+    }
+  }, [reload])
+
+  // Un message est arrivé, dans n'importe laquelle de mes rooms
+  useEffect(() => {
+    function handleMessage(message: Message) {
+      // Room ou personne encore inconnue (on vient de m'ajouter) → on recharge la liste
+      const known = rooms?.some((room) => room.id === message.room_id) && people[message.sender_id]
+      if (!known) void reload()
+
+      if (message.sender_id !== myId && message.room_id !== selectedId) {
+        setUnread((current) => ({ ...current, [message.room_id]: (current[message.room_id] ?? 0) + 1 }))
+      }
+    }
+    socket.on('message_created', handleMessage)
+    // ⚠️ Toujours se désabonner, sinon chaque message serait traité 2 fois, puis 3...
+    return () => {
+      socket.off('message_created', handleMessage)
+    }
+  }, [rooms, people, myId, selectedId, reload])
+
+  function openRoom(roomId: string) {
+    setSelectedId(roomId)
+    setUnread((current) => ({ ...current, [roomId]: 0 }))
+  }
 
   const selected = rooms?.find((room) => room.id === selectedId)
 
@@ -83,13 +120,18 @@ export function ChatPage({ myId }: { myId: string }) {
                   type="button"
                   className="row"
                   aria-current={room.id === selectedId}
-                  onClick={() => setSelectedId(room.id)}
+                  onClick={() => openRoom(room.id)}
                 >
                   <Avatar name={name} />
                   <span>
                     <strong>{name}</strong>
                     <small>{room.type === 'group' ? `Groupe, ${room.members.length} membres` : 'Privé'}</small>
                   </span>
+                  {unread[room.id] > 0 && (
+                    <span className="badge" aria-label={`${unread[room.id]} non lus`}>
+                      {unread[room.id]}
+                    </span>
+                  )}
                 </button>
               </li>
             )
@@ -135,7 +177,7 @@ export function ChatPage({ myId }: { myId: string }) {
           onClose={() => setModal(null)}
           onCreated={async (room) => {
             await reload()
-            setSelectedId(room.id)
+            openRoom(room.id)
             setModal(null)
           }}
         />

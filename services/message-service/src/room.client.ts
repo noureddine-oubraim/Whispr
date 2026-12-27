@@ -14,7 +14,8 @@ export class RoomClient {
   }
 
   // On transmet le token de l'utilisateur : room-service sait ainsi QUI demande
-  async assertMember(roomId: string, authorization: string): Promise<void> {
+  // Retourne les ids de tous les membres : ce sont eux qu'il faudra prévenir en temps réel
+  async assertMember(roomId: string, authorization: string): Promise<string[]> {
     let status: number;
     try {
       const response = await fetch(`${this.baseUrl}/rooms/${encodeURIComponent(roomId)}`, {
@@ -22,12 +23,14 @@ export class RoomClient {
         signal: AbortSignal.timeout(3000), // N'attend pas plus de 3 secondes
       });
       status = response.status;
+      if (status === 200) {
+        const room = (await response.json()) as { members: { user_id: string }[] };
+        return room.members.map((member) => member.user_id);
+      }
     } catch {
       // 📘 Notion — Fail closed : dans le doute (room-service en panne), on REFUSE l'accès
       throw new ServiceUnavailableException('room-service est indisponible');
     }
-
-    if (status === 200) return; // Membre → on continue
 
     // Room inexistante ou accès interdit → même réponse, pour ne rien révéler
     if (status === 403 || status === 404) throw new ForbiddenException('Accès refusé');

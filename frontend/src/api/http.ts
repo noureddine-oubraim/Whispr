@@ -7,6 +7,7 @@ export const AUTH_URL = 'http://localhost:3001/auth'
 export const USER_URL = 'http://localhost:3002/users'
 export const ROOM_URL = 'http://localhost:3003/rooms'
 export const MESSAGE_URL = 'http://localhost:3004/messages'
+export const SOCKET_URL = 'http://localhost:3004'
 
 type Method = 'GET' | 'POST' | 'PUT'
 
@@ -53,6 +54,14 @@ async function refreshSession(refreshToken: string) {
   }
 }
 
+// Aussi utilisée par socket.ts, d'où l'export
+export function renewSession() {
+  const session = getSession()
+  if (!session) return Promise.resolve()
+  refreshing ??= refreshSession(session.refreshToken).finally(() => (refreshing = null))
+  return refreshing
+}
+
 // Fonction utilisée par toute l'app. <T> = type de la réponse attendue
 export async function request<T>(url: string, method: Method = 'GET', body?: unknown): Promise<T> {
   const usedToken = getSession()?.accessToken
@@ -62,10 +71,7 @@ export async function request<T>(url: string, method: Method = 'GET', body?: unk
   const session = getSession()
   if (response.status === 401 && session) {
     // Si une autre requête l'a déjà renouvelé, pas besoin de recommencer
-    if (session.accessToken === usedToken) {
-      refreshing ??= refreshSession(session.refreshToken).finally(() => (refreshing = null))
-      await refreshing
-    }
+    if (session.accessToken === usedToken) await renewSession()
     response = await send(url, method, body)
   }
 

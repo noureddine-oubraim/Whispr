@@ -6,6 +6,7 @@ import { Message } from './entities/message.entity';
 import { MessageStatus } from './entities/message-status.entity';
 import { SendMessageDto } from './dto/send-message.dto';
 import { RoomClient } from './room.client';
+import { MessageGateway } from './gateway/message.gateway';
 import { isOwnMediaUrl } from './utils/media-url';
 
 // Service : contient la logique métier et parle à la base de données
@@ -26,6 +27,9 @@ export class MessageService {
 
     // Demande à room-service si l'utilisateur est membre de la room
     private roomClient: RoomClient,
+
+    // Prévient les utilisateurs connectés (temps réel)
+    private gateway: MessageGateway,
 
     config: ConfigService,
   ) {
@@ -48,7 +52,7 @@ export class MessageService {
     }
 
     // 🔒 Autorisation : erreur 403 si l'utilisateur n'est pas membre, et la suite ne s'exécute pas
-    await this.roomClient.assertMember(dto.room_id, authorization);
+    const memberIds = await this.roomClient.assertMember(dto.room_id, authorization);
 
     // On ne peut répondre qu'à un message de la MÊME room
     if (dto.reply_to_id) {
@@ -71,6 +75,10 @@ export class MessageService {
     // 📘 Notion — async/await : la base met du temps à répondre ; "await" attend le résultat
     //    sans bloquer le serveur, qui traite d'autres requêtes pendant ce temps
     await this.messageRepository.save(message);
+
+    // ⚠️ Toujours APRÈS save() : sinon Bob pourrait voir un message que la base a refusé.
+    // La liste des membres vient d'être demandée : un ancien membre ne reçoit donc rien
+    this.gateway.sendToUsers(memberIds, 'message_created', message);
     return message;
   }
 
@@ -110,6 +118,9 @@ export class MessageService {
     //    La base s'appuie sur la contrainte UNIQUE (message_id, user_id) : pas de doublon.
     const key = { message_id: messageId, user_id: userId };
     await this.statusRepository.upsert({ ...key, status: 'read' }, ['message_id', 'user_id']);
+
+    // Seul l'expéditeur affiche "Lu", donc on ne prévient que lui
+    this.gateway.sendToUsers([message.sender_id], 'message_read', { ...key, room_id: message.room_id });
 
     return this.statusRepository.findOneByOrFail(key);
   }

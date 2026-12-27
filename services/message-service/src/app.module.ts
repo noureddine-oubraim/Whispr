@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { MessageController } from './message.controller';
 import { MessageService } from './message.service';
@@ -7,6 +8,7 @@ import { RoomClient } from './room.client';
 import { Message } from './entities/message.entity';
 import { MessageStatus } from './entities/message-status.entity';
 import { JwtStrategy } from './strategies/jwt.strategy';
+import { MessageGateway } from './gateway/message.gateway';
 
 // Module racine : assemble toutes les pièces du service
 //
@@ -38,10 +40,16 @@ import { JwtStrategy } from './strategies/jwt.strategy';
       }),
     }),
 
+    // Vérifie le token des connexions WebSocket (JwtStrategy, elle, ne gère que les requêtes HTTP)
+    JwtModule.registerAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({ secret: config.getOrThrow<string>('JWT_SECRET') }),
+    }),
+
     // Rend les repositories Message et MessageStatus injectables dans MessageService
     TypeOrmModule.forFeature([Message, MessageStatus]),
   ],
   controllers: [MessageController], // Reçoivent les requêtes HTTP
-  providers: [MessageService, RoomClient, JwtStrategy], // Classes que NestJS crée et injecte
+  providers: [MessageService, MessageGateway, RoomClient, JwtStrategy], // Classes que NestJS crée et injecte
 })
 export class AppModule {}

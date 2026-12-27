@@ -6,6 +6,7 @@ import { Message } from './entities/message.entity';
 import { MessageStatus } from './entities/message-status.entity';
 import { MessageService } from './message.service';
 import { RoomClient } from './room.client';
+import { MessageGateway } from './gateway/message.gateway';
 
 // 📘 Notion — Test unitaire : on teste une classe SEULE. Ses dépendances (base, room-service)
 //    sont remplacées par des mocks : de faux objets dont on choisit les réponses.
@@ -15,16 +16,18 @@ describe('MessageService', () => {
   const messages = { findOne: jest.fn(), find: jest.fn(), create: jest.fn((data: unknown) => data), save: jest.fn() };
   const statuses = { find: jest.fn(), upsert: jest.fn(), findOneByOrFail: jest.fn() };
   const roomClient = { assertMember: jest.fn() };
+  const gateway = { sendToUsers: jest.fn() };
 
   beforeEach(async () => {
     jest.clearAllMocks();
-    roomClient.assertMember.mockResolvedValue(undefined); // Par défaut : l'utilisateur est membre
+    roomClient.assertMember.mockResolvedValue(['alice', 'bob']); // Par défaut : l'utilisateur est membre
     const module = await Test.createTestingModule({
       providers: [
         MessageService,
         { provide: getRepositoryToken(Message), useValue: messages },
         { provide: getRepositoryToken(MessageStatus), useValue: statuses },
         { provide: RoomClient, useValue: roomClient },
+        { provide: MessageGateway, useValue: gateway },
         { provide: ConfigService, useValue: { getOrThrow: () => 'http://localhost:9000/whispr-media/' } },
       ],
     }).compile();
@@ -38,6 +41,16 @@ describe('MessageService', () => {
     expect(roomClient.assertMember).toHaveBeenCalledWith('r1', 'Bearer x');
     expect(messages.save).toHaveBeenCalled();
     expect(message).toMatchObject({ sender_id: 'alice', content: 'salut', type: 'text' });
+  });
+
+  it('prévient les membres de la room, seulement après l’enregistrement', async () => {
+    const message = await service.sendMessage('alice', { room_id: 'r1', content: 'salut' }, 'Bearer x');
+    expect(gateway.sendToUsers).toHaveBeenCalledWith(['alice', 'bob'], 'message_created', message);
+
+    gateway.sendToUsers.mockClear();
+    messages.save.mockRejectedValueOnce(new Error('base en panne'));
+    await expect(service.sendMessage('alice', { room_id: 'r1', content: 'x' }, 'Bearer x')).rejects.toThrow('base en panne');
+    expect(gateway.sendToUsers).not.toHaveBeenCalled();
   });
 
   it.each([undefined, '', '   '])('refuse un message texte vide (%p)', async (content) => {
@@ -74,6 +87,9 @@ describe('MessageService', () => {
     messages.findOne.mockResolvedValue({ id: 'm1', room_id: 'r1', sender_id: 'alice' });
     await service.markAsRead('bob', 'm1', 'Bearer x');
     expect(statuses.upsert).toHaveBeenCalledWith({ message_id: 'm1', user_id: 'bob', status: 'read' }, ['message_id', 'user_id']);
+    // Seule Alice, l'expéditrice, est prévenue
+    const read = { message_id: 'm1', room_id: 'r1', user_id: 'bob' };
+    expect(gateway.sendToUsers).toHaveBeenCalledWith(['alice'], 'message_read', read);
   });
 
   // 🔒 Ces tests empêchent la faille de revenir si quelqu'un modifie le code plus tard
@@ -86,6 +102,7 @@ describe('MessageService', () => {
     it('envoyer', async () => {
       await expect(service.sendMessage('eve', { room_id: 'r1', content: 'x' }, 'Bearer x')).rejects.toThrow(ForbiddenException);
       expect(messages.save).not.toHaveBeenCalled();
+      expect(gateway.sendToUsers).not.toHaveBeenCalled();
     });
 
     it('lire', async () => {

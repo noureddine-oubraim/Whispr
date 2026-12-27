@@ -53,6 +53,13 @@ export interface MessageStatus {
   status: 'delivered' | 'read'
 }
 
+// Événement temps réel : "user_id a lu message_id"
+export interface ReadEvent {
+  message_id: string
+  room_id: string
+  user_id: string
+}
+
 export interface Session {
   accessToken: string // Prouve qui on est, valable 15 minutes
   refreshToken: string // Sert à obtenir un nouvel accessToken, valable 7 jours

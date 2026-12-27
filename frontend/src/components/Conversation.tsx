@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PAGE_SIZE, getMessageStatus, getMessages, markAsRead } from '../api'
+import { socket } from '../api/socket'
 import { errorText, formatDay, personName, roomName } from '../utils/display'
-import type { Message, People, Room } from '../types'
+import { useConnected, useVisible } from '../utils/hooks'
+import type { Message, People, ReadEvent, Room } from '../types'
 import { MembersModal } from './MembersModal'
 import { MessageBubble } from './MessageBubble'
 import { MessageForm } from './MessageForm'
@@ -16,13 +18,20 @@ interface Props {
 
 // Le dernier message de chaque AUTRE personne : c'est lui qu'on marque "lu".
 // Marquer les 50 messages ferait 50 requêtes à chaque ouverture
-function lastFromOthers(newestFirst: Message[], myId: string) {
+function lastFromOthers(messages: Message[], myId: string) {
   const senders = new Set([myId])
-  return newestFirst.filter((message) => {
+  return messages.toReversed().filter((message) => {
     if (senders.has(message.sender_id)) return false
     senders.add(message.sender_id)
     return true
   })
+}
+
+// Ajoute un message à la fin, sauf s'il y est déjà : mon propre message arrive 2 fois,
+// par la réponse HTTP et par le WebSocket
+function addMessage(messages: Message[] | null, message: Message) {
+  const list = messages ?? []
+  return list.some((other) => other.id === message.id) ? list : [...list, message]
 }
 
 // Les messages d'une room → message-service
@@ -31,14 +40,15 @@ export function Conversation({ room, people, myId, onRoomChanged, onBack }: Prop
   const [page, setPage] = useState(1)
   const [hasMore, setHasMore] = useState(false)
   const [version, setVersion] = useState(0) // +1 = "recharge les messages"
-  const [seen, setSeen] = useState<{ messageId: string; readers: string[] } | null>(null)
+  const [readers, setReaders] = useState<Record<string, string[]>>({}) // message → qui l'a lu
   const [replyTo, setReplyTo] = useState<Message | null>(null)
   const [showMembers, setShowMembers] = useState(false)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [error, setError] = useState('')
+  const connected = useConnected()
+  const visible = useVisible()
 
-  // ─── Charger la 1re page, à l'ouverture et quand on clique sur Actualiser ───
-  // ⏭️ Avec le temps réel, les nouveaux messages arriveront ici tout seuls
+  // ─── Charger la 1re page, à l'ouverture et après une reconnexion ───
   useEffect(() => {
     let ignore = false // Devient true si on quitte la room avant la réponse
 
@@ -46,20 +56,21 @@ export function Conversation({ room, people, myId, onRoomChanged, onBack }: Prop
       try {
         const newestFirst = await getMessages(room.id, 1)
         if (ignore) return
-        setMessages(newestFirst.toReversed())
+        const page = newestFirst.toReversed()
+        const last = page.at(-1)
+        // Un message a pu arriver par WebSocket pendant le chargement : on le garde
+        setMessages((current) =>
+          (current ?? []).filter((m) => !last || m.created_at >= last.created_at).reduce(addMessage, page),
+        )
         setPage(1)
         setHasMore(newestFirst.length === PAGE_SIZE)
         setError('')
 
-        // "Lu" : je marque les messages des autres, et je regarde qui a lu mon dernier message
+        // Qui a lu mon dernier message ?
         const mine = newestFirst.find((message) => message.sender_id === myId)
-        const [statuses] = await Promise.all([
-          mine ? getMessageStatus(mine.id) : [],
-          ...lastFromOthers(newestFirst, myId).map((message) => markAsRead(message.id)),
-        ])
-        if (ignore || !mine) return
-        const readers = statuses.filter((s) => s.status === 'read').map((s) => s.user_id)
-        setSeen({ messageId: mine.id, readers })
+        if (!mine) return
+        const statuses = await getMessageStatus(mine.id)
+        if (!ignore) statuses.filter((s) => s.status === 'read').forEach(addReader)
       } catch (error) {
         if (!ignore) setError(errorText(error))
       }
@@ -70,6 +81,46 @@ export function Conversation({ room, people, myId, onRoomChanged, onBack }: Prop
       ignore = true
     }
   }, [room.id, myId, version])
+
+  function addReader({ message_id, user_id }: { message_id: string; user_id: string }) {
+    setReaders((current) => {
+      const known = current[message_id] ?? []
+      return known.includes(user_id) ? current : { ...current, [message_id]: [...known, user_id] }
+    })
+  }
+
+  // ─── Temps réel : le serveur nous prévient ──────────────────
+  // 📘 Pattern — Observer : on s'abonne avec on(), on se désabonne avec off()
+  useEffect(() => {
+    function handleMessage(message: Message) {
+      if (message.room_id === room.id) setMessages((current) => addMessage(current, message))
+    }
+    function handleRead(read: ReadEvent) {
+      if (read.room_id === room.id) addReader(read)
+    }
+    function handleConnect() {
+      setVersion((current) => current + 1)
+    }
+    socket.on('message_created', handleMessage)
+    socket.on('message_read', handleRead)
+    socket.on('connect', handleConnect)
+    return () => {
+      socket.off('message_created', handleMessage)
+      socket.off('message_read', handleRead)
+      socket.off('connect', handleConnect)
+    }
+  }, [room.id])
+
+  // ─── Marquer "lu" ce qui est vraiment affiché ───────────────
+  const marked = useRef(new Set<string>()) // Déjà signalés : évite les requêtes en double
+  useEffect(() => {
+    if (!visible || !messages) return
+    for (const { id } of lastFromOthers(messages, myId)) {
+      if (marked.current.has(id)) continue
+      marked.current.add(id)
+      markAsRead(id).catch(() => marked.current.delete(id)) // Échec → on réessaiera
+    }
+  }, [messages, visible, myId])
 
   // ─── Messages plus anciens (pagination) ─────────────────────
   async function loadOlder() {
@@ -90,7 +141,9 @@ export function Conversation({ room, people, myId, onRoomChanged, onBack }: Prop
     setLoadingOlder(false)
   }
 
-  // ─── Défilement : en bas pour un nouveau message, immobile pour les anciens ───
+  // ─── Défilement ─────────────────────────────────────────────
+  // Nouveau message → en bas, sauf si on est en train de relire plus haut.
+  // Anciens messages ajoutés au-dessus → la vue ne bouge pas
   const listRef = useRef<HTMLDivElement>(null)
   const fromBottom = useRef(0) // Distance entre la vue et le bas de la liste
   const newestId = useRef<string | undefined>(undefined)
@@ -99,19 +152,26 @@ export function Conversation({ room, people, myId, onRoomChanged, onBack }: Prop
   useLayoutEffect(() => {
     const list = listRef.current
     if (!list || !messages) return
-    const newest = messages.at(-1)?.id
-    if (newest !== newestId.current) fromBottom.current = 0
-    newestId.current = newest
+    const newest = messages.at(-1)
+    if (newest?.id !== newestId.current) {
+      const readingAbove = newestId.current && fromBottom.current > 80 && newest?.sender_id !== myId
+      newestId.current = newest?.id
+      if (readingAbove) {
+        fromBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight
+        return
+      }
+      fromBottom.current = 0
+    }
     list.scrollTop = list.scrollHeight - fromBottom.current - list.clientHeight
-  }, [messages])
+  }, [messages, myId])
 
   const lastMine = messages?.findLast((message) => message.sender_id === myId)
 
   function readLabel() {
-    const readers = seen && seen.messageId === lastMine?.id ? seen.readers : []
-    if (readers.length === 0) return 'Envoyé'
+    const ids = readers[lastMine?.id ?? ''] ?? []
+    if (ids.length === 0) return 'Envoyé'
     if (room.type === 'private') return 'Lu'
-    return `Lu par ${readers.map((id) => personName(people, id)).join(', ')}`
+    return `Lu par ${ids.map((id) => personName(people, id)).join(', ')}`
   }
 
   return (
@@ -121,18 +181,17 @@ export function Conversation({ room, people, myId, onRoomChanged, onBack }: Prop
           Retour
         </button>
         <h2>{roomName(room, people, myId)}</h2>
-        <button type="button" className="quiet" onClick={() => setVersion(version + 1)}>
-          Actualiser
-        </button>
         <button type="button" className="quiet" onClick={() => setShowMembers(true)}>
           Membres
         </button>
       </header>
+      {!connected && <p className="offline" role="status">Temps réel coupé, reconnexion…</p>}
 
       <div
         className="messages"
         ref={listRef}
         tabIndex={0}
+        role="log"
         aria-label="Messages"
         onScroll={(event) => {
           const list = event.currentTarget
@@ -177,7 +236,7 @@ export function Conversation({ room, people, myId, onRoomChanged, onBack }: Prop
         onCancelReply={() => setReplyTo(null)}
         onSent={(message) => {
           setReplyTo(null)
-          setMessages((current) => [...(current ?? []).filter((other) => other.id !== message.id), message])
+          setMessages((current) => addMessage(current, message))
         }}
       />
 
