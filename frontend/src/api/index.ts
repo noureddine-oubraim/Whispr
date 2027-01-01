@@ -84,6 +84,14 @@ export function sendMessage(roomId: string, content: string, replyToId?: string)
   return request<Message>(MESSAGE_URL, 'POST', { room_id: roomId, content, reply_to_id: replyToId })
 }
 
+export function editMessage(messageId: string, content: string) {
+  return request<Message>(`${MESSAGE_URL}/${messageId}`, 'PUT', { content })
+}
+
+export function deleteMessage(messageId: string) {
+  return request<Message>(`${MESSAGE_URL}/${messageId}`, 'DELETE')
+}
+
 export function markAsRead(messageId: string) {
   return request<MessageStatus>(`${MESSAGE_URL}/${messageId}/read`, 'POST')
 }

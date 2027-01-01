@@ -7,6 +7,7 @@ import { getSession } from './session'
 // (room_updated vient de room-service : room.notifier.ts)
 interface ServerEvents {
   message_created: (message: Message) => void
+  message_updated: (message: Message) => void // Modifié ou supprimé
   message_read: (read: ReadEvent) => void
   typing: (typing: TypingEvent) => void
   room_updated: (room: { room_id: string }) => void

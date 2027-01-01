@@ -38,6 +38,7 @@ button {
 }
 button:hover { background: var(--deep-2); }
 button:disabled { opacity: 0.5; cursor: default; }
+button.danger { background: var(--danger); }
 button.quiet { background: none; color: var(--deep); padding-inline: 10px; }
 button.quiet:hover { background: rgb(15 61 60 / 0.08); }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
@@ -162,10 +163,17 @@ form { display: grid; gap: 16px; }
 }
 .bubble blockquote span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status { flex-basis: 100%; text-align: right; color: var(--muted); }
-/* "Répondre" apparaît au survol ou au clavier. Sur téléphone (pas de survol), il reste visible */
+.actions { display: flex; }
+.actions button { padding-inline: 6px; font-size: 14px; }
+.deleted p { font-style: italic; color: var(--muted); }
+.bubble:has(.edit) { width: 75%; }
+.edit { gap: 8px; }
+.edit textarea { field-sizing: content; max-height: 200px; resize: none; }
+.edit div { display: flex; justify-content: flex-end; gap: 4px; }
+/* Les actions apparaissent au survol ou au clavier. Sur téléphone (pas de survol), elles restent visibles */
 @media (hover: hover) {
-  .reply { opacity: 0; }
-  .message:hover .reply, .reply:focus-visible { opacity: 1; }
+  .actions { opacity: 0; }
+  .message:hover .actions, .actions:focus-within { opacity: 1; }
 }
 
 .composer {

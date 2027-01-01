@@ -1,6 +1,7 @@
-import { Controller, Post, Get, Body, Headers, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
+import { Controller, Post, Get, Put, Delete, Body, Headers, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
 import { MessageService } from './message.service';
 import { SendMessageDto } from './dto/send-message.dto';
+import { EditMessageDto } from './dto/edit-message.dto';
 import { PageDto } from './dto/page.dto';
 import { JwtAuthGuard } from './guards/jwt.guard';
 import { CurrentUser } from './decorators/current-user.decorator';
@@ -44,6 +45,31 @@ export class MessageController {
     @Query() query: PageDto,
   ) {
     return this.messageService.getRoomMessages(roomId, query.page, authorization);
+  }
+
+  // PUT /messages/:id — modifier le texte de son message
+  @Put(':id')
+  @UseGuards(JwtAuthGuard)
+  async editMessage(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) messageId: string,
+    @Body() dto: EditMessageDto,
+    @Headers('authorization') authorization: string,
+  ) {
+    return this.messageService.editMessage(user.id, messageId, dto.content, authorization);
+  }
+
+  // DELETE /messages/:id — supprimer son message, pour tout le monde
+  // 📘 Notion — Idempotent : supprimer 2 fois donne le même résultat que 1 fois, sans erreur.
+  //    Utile si le client renvoie la requête après une coupure réseau
+  @Delete(':id')
+  @UseGuards(JwtAuthGuard)
+  async deleteMessage(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) messageId: string,
+    @Headers('authorization') authorization: string,
+  ) {
+    return this.messageService.deleteMessage(user.id, messageId, authorization);
   }
 
   // POST /messages/:id/read — marquer un message comme lu

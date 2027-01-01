@@ -45,6 +45,8 @@ export interface Message {
   media_url: string | null
   reply_to_id: string | null
   created_at: string
+  edited_at: string | null // null = jamais modifié
+  deleted_at: string | null // null = pas supprimé
 }
 
 export interface MessageStatus {

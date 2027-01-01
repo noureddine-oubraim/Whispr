@@ -25,16 +25,16 @@ export class Message {
   sender_id: string;
 
   // Contenu texte du message (null si c'est une image/fichier)
-  @Column({ nullable: true })
-  content: string;
+  @Column({ type: 'varchar', nullable: true })
+  content: string | null;
 
   // Type du message: texte, image, fichier, audio
   @Column({ type: 'enum', enum: ['text', 'image', 'file', 'audio'], default: 'text' })
   type: 'text' | 'image' | 'file' | 'audio';
 
   // URL du média si type != text
-  @Column({ nullable: true })
-  media_url: string;
+  @Column({ type: 'varchar', nullable: true })
+  media_url: string | null;
 
   // ID du message auquel on répond (reply feature)
   @Column({ type: 'uuid', nullable: true })
@@ -46,4 +46,10 @@ export class Message {
   // Date de modification : null tant que le message n'a jamais été modifié
   @Column({ type: 'timestamp', nullable: true })
   edited_at: Date | null;
+
+  // 📘 Notion — Soft delete : on garde la ligne et on note QUAND elle a été supprimée, au lieu de faire
+  //    DELETE. Ainsi les réponses à ce message ne pointent pas vers rien.
+  // null = pas supprimé. À la suppression, content et media_url sont vraiment effacés
+  @Column({ type: 'timestamp', nullable: true })
+  deleted_at: Date | null;
 }

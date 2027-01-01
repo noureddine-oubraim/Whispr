@@ -17,6 +17,7 @@ import { RoomClient } from '../room.client';
 // Événements envoyés au frontend : nom → données
 export interface ServerEvents {
   message_created: (message: Message) => void;
+  message_updated: (message: Message) => void; // Modifié ou supprimé
   message_read: (read: { message_id: string; room_id: string; user_id: string }) => void;
   typing: (typing: { room_id: string; user_id: string }) => void;
 }

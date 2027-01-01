@@ -9,7 +9,7 @@ export const ROOM_URL = 'http://localhost:3003/rooms'
 export const MESSAGE_URL = 'http://localhost:3004/messages'
 export const SOCKET_URL = 'http://localhost:3004'
 
-type Method = 'GET' | 'POST' | 'PUT'
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE'
 
 // Envoie UNE requête, avec le token si on est connecté
 async function send(url: string, method: Method, body?: unknown) {

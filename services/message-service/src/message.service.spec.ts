@@ -1,7 +1,8 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { IsNull } from 'typeorm';
 import { Message } from './entities/message.entity';
 import { MessageStatus } from './entities/message-status.entity';
 import { MessageService } from './message.service';
@@ -13,7 +14,7 @@ import { MessageGateway } from './gateway/message.gateway';
 // 📘 Pattern — AAA : Arrange (préparer), Act (exécuter), Assert (vérifier).
 describe('MessageService', () => {
   let service: MessageService;
-  const messages = { findOne: jest.fn(), find: jest.fn(), create: jest.fn((data: unknown) => data), save: jest.fn() };
+  const messages = { findOne: jest.fn(), find: jest.fn(), create: jest.fn((data: unknown) => data), save: jest.fn(), update: jest.fn() };
   const statuses = { find: jest.fn(), upsert: jest.fn(), findOneByOrFail: jest.fn() };
   const roomClient = { assertMember: jest.fn() };
   const gateway = { sendToUsers: jest.fn() };
@@ -63,7 +64,7 @@ describe('MessageService', () => {
     const dto = { room_id: 'r1', content: 'ok', reply_to_id: 'm9' };
 
     await expect(service.sendMessage('alice', dto, 'Bearer x')).rejects.toThrow(BadRequestException);
-    expect(messages.findOne).toHaveBeenCalledWith({ where: { id: 'm9', room_id: 'r1' } });
+    expect(messages.findOne).toHaveBeenCalledWith({ where: { id: 'm9', room_id: 'r1', deleted_at: IsNull() } });
   });
 
   it('accepte une image de notre stockage', async () => {
@@ -90,6 +91,58 @@ describe('MessageService', () => {
     // Seule Alice, l'expéditrice, est prévenue
     const read = { message_id: 'm1', room_id: 'r1', user_id: 'bob' };
     expect(gateway.sendToUsers).toHaveBeenCalledWith(['alice'], 'message_read', read);
+  });
+
+  describe('modifier et supprimer', () => {
+    const original = { id: 'm1', room_id: 'r1', sender_id: 'alice', type: 'text', content: 'avant', deleted_at: null };
+    beforeEach(() => {
+      messages.findOne.mockResolvedValue(original);
+      messages.update.mockResolvedValue({ affected: 1 });
+    });
+
+    it('l’auteur modifie, et les membres sont prévenus', async () => {
+      const message = await service.editMessage('alice', 'm1', 'après', 'Bearer x');
+      expect(message).toMatchObject({ content: 'après', edited_at: expect.any(Date) as Date });
+      // La condition deleted_at doit rester DANS la requête (race condition)
+      expect(messages.update).toHaveBeenCalledWith({ id: 'm1', deleted_at: IsNull() }, expect.anything());
+      expect(gateway.sendToUsers).toHaveBeenCalledWith(['alice', 'bob'], 'message_updated', message);
+    });
+
+    it('erreur 409 si le message vient d’être supprimé', async () => {
+      messages.update.mockResolvedValue({ affected: 0 });
+      await expect(service.editMessage('alice', 'm1', 'après', 'Bearer x')).rejects.toThrow(ConflictException);
+      expect(gateway.sendToUsers).not.toHaveBeenCalled();
+    });
+
+    it('refuse un texte vide', async () => {
+      await expect(service.editMessage('alice', 'm1', '  ', 'Bearer x')).rejects.toThrow(BadRequestException);
+    });
+
+    it('supprimer efface vraiment le contenu', async () => {
+      const message = await service.deleteMessage('alice', 'm1', 'Bearer x');
+      const changes = { content: null, media_url: null, deleted_at: expect.any(Date) as Date };
+      expect(messages.update).toHaveBeenCalledWith({ id: 'm1' }, changes);
+      expect(gateway.sendToUsers).toHaveBeenCalledWith(['alice', 'bob'], 'message_updated', message);
+    });
+
+    it('supprimer 2 fois ne change rien', async () => {
+      messages.findOne.mockResolvedValue({ ...original, deleted_at: new Date() });
+      await service.deleteMessage('alice', 'm1', 'Bearer x');
+      expect(messages.update).not.toHaveBeenCalled();
+    });
+
+    it('un autre membre est refusé', async () => {
+      await expect(service.editMessage('bob', 'm1', 'x', 'Bearer x')).rejects.toThrow(ForbiddenException);
+      await expect(service.deleteMessage('bob', 'm1', 'Bearer x')).rejects.toThrow(ForbiddenException);
+      expect(messages.update).not.toHaveBeenCalled();
+    });
+
+    it('un auteur qui n’est plus dans la room est refusé', async () => {
+      roomClient.assertMember.mockRejectedValue(new ForbiddenException());
+      await expect(service.editMessage('alice', 'm1', 'x', 'Bearer x')).rejects.toThrow(ForbiddenException);
+      await expect(service.deleteMessage('alice', 'm1', 'Bearer x')).rejects.toThrow(ForbiddenException);
+      expect(messages.update).not.toHaveBeenCalled();
+    });
   });
 
   // 🔒 Ces tests empêchent la faille de revenir si quelqu'un modifie le code plus tard

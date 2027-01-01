@@ -90,11 +90,22 @@ export function Conversation({ room, people, myId, onRoomChanged, onBack }: Prop
     })
   }
 
+  // Message modifié ou supprimé : on remplace l'ancienne version par la nouvelle
+  function replaceMessage(updated: Message) {
+    // Déjà supprimé → on n'y touche plus, même si une ancienne modification arrive en retard
+    setMessages((current) => current?.map((m) => (m.id === updated.id && !m.deleted_at ? updated : m)) ?? null)
+    // On était en train d'y répondre, mais il n'existe plus
+    if (updated.deleted_at) setReplyTo((current) => (current?.id === updated.id ? null : current))
+  }
+
   // ─── Temps réel : le serveur nous prévient ──────────────────
   // 📘 Pattern — Observer : on s'abonne avec on(), on se désabonne avec off()
   useEffect(() => {
     function handleMessage(message: Message) {
       if (message.room_id === room.id) setMessages((current) => addMessage(current, message))
+    }
+    function handleUpdate(message: Message) {
+      if (message.room_id === room.id) replaceMessage(message)
     }
     function handleRead(read: ReadEvent) {
       if (read.room_id === room.id) addReader(read)
@@ -103,10 +114,12 @@ export function Conversation({ room, people, myId, onRoomChanged, onBack }: Prop
       setVersion((current) => current + 1)
     }
     socket.on('message_created', handleMessage)
+    socket.on('message_updated', handleUpdate)
     socket.on('message_read', handleRead)
     socket.on('connect', handleConnect)
     return () => {
       socket.off('message_created', handleMessage)
+      socket.off('message_updated', handleUpdate)
       socket.off('message_read', handleRead)
       socket.off('connect', handleConnect)
     }
@@ -222,6 +235,7 @@ export function Conversation({ room, people, myId, onRoomChanged, onBack }: Prop
                 people={people}
                 status={message.id === lastMine?.id ? readLabel() : undefined}
                 onReply={() => setReplyTo(message)}
+                onUpdated={replaceMessage}
               />
             </div>
           )
