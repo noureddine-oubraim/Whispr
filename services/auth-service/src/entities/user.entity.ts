@@ -18,7 +18,7 @@ export class User {
   avatar_url: string;
 
   // ⚠️ Garder cette entité IDENTIQUE à celle de user-service : les deux services utilisent
-  //    la même table, et "synchronize" supprime les colonnes absentes de l'entité.
+  //    la même table. Ses migrations sont dans user-service.
   @Column({ nullable: true, length: 50 })
   display_name: string;
 

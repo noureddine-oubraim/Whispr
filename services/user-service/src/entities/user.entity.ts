@@ -18,7 +18,7 @@ export class User {
   avatar_url: string;
 
   // ⚠️ Garder cette entité IDENTIQUE à celle de auth-service : les deux services utilisent
-  //    la même table, et "synchronize" supprime les colonnes absentes de l'entité.
+  //    la même table. Ses migrations sont ici, dans src/migrations/.
   // nullable → les comptes déjà créés n'ont pas encore de valeur
   // length → même limite que dans UpdateProfileDto
   @Column({ nullable: true, length: 50 })

@@ -6,6 +6,7 @@
     "dev": "pnpm --parallel --filter auth-service --filter user-service --filter room-service --filter message-service --filter frontend dev",
     "build": "pnpm -r build",
     "test": "pnpm -r test",
-    "db:migrate": "node scripts/db-migrate.mjs"
+    "db:migrate": "pnpm --workspace-concurrency=1 --filter user-service --filter room-service --filter message-service migration:run",
+    "db:check": "pnpm --workspace-concurrency=1 --filter user-service --filter room-service --filter message-service migration:check"
   }
 }

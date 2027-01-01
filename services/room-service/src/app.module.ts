@@ -25,7 +25,9 @@ import { JwtStrategy } from './strategies/jwt.strategy';
         password: config.getOrThrow<string>('POSTGRES_PASSWORD'),
         database: config.getOrThrow<string>('POSTGRES_DB'),
         entities: [Room, RoomMember],
-        synchronize: true,
+        // ⚠️ false : le service ne modifie JAMAIS les tables tout seul (il pourrait supprimer une colonne).
+        //    Tout changement passe par une migration : voir src/migrations/ et "pnpm db:migrate"
+        synchronize: false,
       }),
     }),
 

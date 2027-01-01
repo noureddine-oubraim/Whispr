@@ -28,7 +28,9 @@ import { JwtStrategy } from './strategies/jwt.strategy';
         password: config.getOrThrow<string>('POSTGRES_PASSWORD'),
         database: config.getOrThrow<string>('POSTGRES_DB'),
         entities: [User],
-        synchronize: true, // Crée/met à jour les tables automatiquement (dev uniquement)
+        // ⚠️ false : le service ne modifie JAMAIS les tables tout seul (il pourrait supprimer une colonne).
+        //    La table users est gérée par les migrations de user-service
+        synchronize: false,
       }),
     }),
 
