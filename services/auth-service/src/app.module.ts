@@ -3,7 +3,9 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { JwtModule } from '@nestjs/jwt';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { RedisModule } from '@nestjs-modules/ioredis';
+import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
+import { RedisModule, getRedisConnectionToken } from '@nestjs-modules/ioredis';
+import type Redis from 'ioredis';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { User } from './entities/user.entity';
@@ -44,7 +46,17 @@ import { JwtStrategy } from './strategies/jwt.strategy';
 
     // 📘 Notion — Rate limiting : limite le nombre de requêtes par adresse IP.
     //    Par défaut 60 par minute ; login et register sont plus stricts (voir AuthController)
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }]),
+    // 🔒 Les compteurs sont dans Redis, pas dans la mémoire du service : ils survivent à un
+    //    redémarrage et sont partagés entre toutes les copies d'auth-service.
+    // 📘 Pattern — Strategy : "storage" dit OÙ compter. On remplace la mémoire par Redis sans
+    //    toucher aux @Throttle du controller.
+    ThrottlerModule.forRootAsync({
+      inject: [getRedisConnectionToken()], // Réutilise la connexion Redis déclarée plus bas
+      useFactory: (redis: Redis) => ({
+        throttlers: [{ ttl: 60_000, limit: 60 }],
+        storage: new ThrottlerStorageRedisService(redis),
+      }),
+    }),
 
     // Connexion à Redis
     RedisModule.forRootAsync({
