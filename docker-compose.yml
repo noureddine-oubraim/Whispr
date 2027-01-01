@@ -16,6 +16,11 @@ services:
     image: redis:7-alpine
     ports:
       - "6379:6379"
+    # appendonly → Redis note chaque changement sur le disque (environ 1 fois par seconde).
+    # Sans ça, il enregistre de temps en temps : un crash pourrait perdre des minutes de sessions
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
 
   rabbitmq:
     image: rabbitmq:3.12-management
@@ -35,6 +40,13 @@ services:
       - "9000:9000"
       - "9001:9001"
     command: minio server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
 
+# 📘 Notion — Volume : espace de stockage séparé du conteneur, comme un disque dur externe.
+#    On peut supprimer et recréer le conteneur, les données restent.
+# ⚠️ "docker compose down" les garde, mais "docker compose down -v" les EFFACE
 volumes:
   postgres_data:
+  redis_data:
+  minio_data:
